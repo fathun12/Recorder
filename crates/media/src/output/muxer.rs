@@ -1,4 +1,4 @@
-use std::{path::Path, ptr};
+use std::path::Path;
 
 use ffmpeg_next::{self as ffmpeg, Dictionary, Packet, Rational, ffi, format::context::Output};
 
