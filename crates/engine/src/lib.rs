@@ -8,9 +8,9 @@ mod video;
 mod writer;
 
 pub use controller::start;
-pub use recorder_media::capture::targets;
+pub use recorder_media::{audio::running_apps, capture::targets};
 pub use recorder_core::{
     command::{Command, Event, Image, StreamState, Target, TargetInfo},
     mixer::Volume,
-    settings::Settings,
+    settings::{AudioKind, AudioSourceConfig, Settings},
 };

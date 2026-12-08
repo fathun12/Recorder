@@ -24,6 +24,8 @@ pub fn now_100ns() -> Result<i64> {
 pub enum Source {
     Desktop,
     Microphone,
+    /// Suara satu aplikasi (id proses), termasuk proses anaknya.
+    App(u32),
 }
 
 /// Perangkat audio default. Harus dibuat dan dipakai di thread yang sama.
@@ -38,11 +40,13 @@ impl AudioInput {
     pub fn start(source: Source) -> Result<Self> {
         initialize_mta().ok()?;
         // Audio desktop = loopback dari perangkat output.
-        let device = match source {
-            Source::Desktop => Direction::Render,
-            Source::Microphone => Direction::Capture,
+        let mut client = match source {
+            Source::Desktop => AudioClient::new_default_device_client(Direction::Render)?,
+            Source::Microphone => AudioClient::new_default_device_client(Direction::Capture)?,
+            // Proses anak ikut direkam: Discord dan browser memutar suara dari proses anak.
+            Source::App(id) => AudioClient::new_application_loopback_client(id, true)
+                .map_err(|error| error.to_string())?,
         };
-        let mut client = AudioClient::new_default_device_client(device)?;
         let rate = SAMPLE_RATE as usize;
         let format = WaveFormat::new(32, 32, SampleType::Float, rate, CHANNELS, None);
         let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 200_000 };

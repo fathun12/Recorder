@@ -4,6 +4,26 @@ use serde::{Deserialize, Serialize};
 
 use crate::mixer::Volume;
 
+/// Jenis sumber audio (urutan sama dengan nomor `kind` di main.slint).
+#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub enum AudioKind {
+    /// Semua suara sistem.
+    #[default]
+    Desktop,
+    Mic,
+    /// Suara satu aplikasi, dipilih lewat nama proses.
+    App,
+}
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AudioSourceConfig {
+    pub kind: AudioKind,
+    /// Nama proses (misalnya discord.exe); hanya untuk jenis App.
+    pub app: String,
+    pub volume: Volume,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -18,8 +38,8 @@ pub struct Settings {
     /// Lama replay buffer dalam detik; 0 berarti mati.
     pub replay: u32,
     pub preview: bool,
-    pub desktop: Volume,
-    pub mic: Volume,
+    /// Sumber audio; urutan = baris di mixer.
+    pub audio: Vec<AudioSourceConfig>,
     /// Siaran langsung ikut sesi rekam kalau true.
     pub stream: bool,
     /// Alamat server tanpa kunci, misalnya rtmp://host/app.
@@ -40,8 +60,10 @@ impl Default for Settings {
             cursor: true,
             replay: 0,
             preview: true,
-            desktop: Volume::default(),
-            mic: Volume::default(),
+            audio: vec![
+                AudioSourceConfig { kind: AudioKind::Desktop, ..Default::default() },
+                AudioSourceConfig { kind: AudioKind::Mic, ..Default::default() },
+            ],
             stream: false,
             stream_url: String::new(),
             stream_key: String::new(),

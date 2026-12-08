@@ -48,18 +48,18 @@ pub fn record(
     let mkv = path.map(|path| path.with_extension("mkv"));
     let mut writer = Writer::new(mkv.as_deref(), &live.capture.frame, &settings)?;
     let fps = settings.fps as i64;
-    let mut volumes = vec![settings.desktop, settings.mic];
+    let mut volumes: Vec<Volume> = settings.audio.iter().map(|config| config.volume).collect();
 
     // Dua jam diambil bersamaan agar video dan audio berawal di titik yang sama.
     let start = Instant::now();
     let end = Arc::new(AtomicI64::new(i64::MAX));
     let pause = Arc::new(Pause::default());
-    let (chunks, audio_threads) =
-        audio::spawn(&audio::SOURCES, now_100ns()?, end.clone(), pause.clone());
+    let sources = audio::resolve(&settings.audio);
+    let (chunks, audio_threads) = audio::spawn(&sources, now_100ns()?, end.clone(), pause.clone());
     emit(Event::Started { buffer: path.is_none(), stream: settings.stream });
 
     let (mut pts, mut encoded, mut report) = (0, 0, 0);
-    let mut levels = vec![0.0f32; audio::SOURCES.len()];
+    let mut levels = vec![0.0f32; sources.len()];
     let mut running = true;
     while running {
         if pause.is_paused() {

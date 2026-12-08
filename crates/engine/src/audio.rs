@@ -8,10 +8,13 @@ use std::{
     time::Duration,
 };
 
-use recorder_core::clock::{AudioTimeline, SAMPLE_RATE};
+use recorder_core::{
+    clock::{AudioTimeline, SAMPLE_RATE},
+    settings::{AudioKind, AudioSourceConfig},
+};
 use recorder_media::{
     Result,
-    audio::{AudioInput, Source, now_100ns},
+    audio::{AudioInput, Source, find_process, now_100ns},
 };
 
 use crate::pause::Pause;
@@ -19,15 +22,25 @@ use crate::pause::Pause;
 /// Batas ketertinggalan sebelum hening diisi sendiri (200 ms).
 const LAG: i64 = SAMPLE_RATE as i64 / 5;
 
-/// Sumber yang direkam. Urutan = nomor sumber di mixer dan baris di UI.
-pub const SOURCES: [Source; 2] = [Source::Desktop, Source::Microphone];
+/// Mengubah daftar di Settings menjadi sumber perangkat, urutan sama.
+/// Aplikasi yang sedang tidak jalan menjadi None: barisnya tetap ada, isinya hening.
+pub fn resolve(configs: &[AudioSourceConfig]) -> Vec<Option<Source>> {
+    configs
+        .iter()
+        .map(|config| match config.kind {
+            AudioKind::Desktop => Some(Source::Desktop),
+            AudioKind::Mic => Some(Source::Microphone),
+            AudioKind::App => find_process(&config.app).map(Source::App),
+        })
+        .collect()
+}
 
 /// Nomor sumber dan sampelnya.
 pub type Chunk = (usize, Vec<f32>);
 
 /// Merekam sejak `start` sampai frame `end`. Channel tertutup saat semua sumber selesai.
 pub fn spawn(
-    sources: &[Source],
+    sources: &[Option<Source>],
     start: i64,
     end: Arc<AtomicI64>,
     pause: Arc<Pause>,
@@ -49,16 +62,18 @@ pub fn spawn(
 
 fn run(
     index: usize,
-    source: Source,
+    source: Option<Source>,
     start: i64,
     end: &AtomicI64,
     pause: &Pause,
     sender: SyncSender<Chunk>,
 ) -> Result<()> {
     // Perangkat yang gagal dibuka diisi hening agar rekaman tetap jalan.
-    let mut input = AudioInput::start(source)
-        .map_err(|error| eprintln!("{source:?} could not be opened: {error}"))
-        .ok();
+    let mut input = source.and_then(|source| {
+        AudioInput::start(source)
+            .map_err(|error| eprintln!("{source:?} could not be opened: {error}"))
+            .ok()
+    });
     let mut timeline = AudioTimeline::new(i64::MAX);
     // Waktu jeda dikurangkan agar audio menyambung tepat di titik video berhenti.
     let position =

@@ -1,4 +1,4 @@
-import { Button, ComboBox, Palette, StandardListView } from "std-widgets.slint";
+import { Button, ComboBox, Palette, ScrollView, StandardListView } from "std-widgets.slint";
 import { SettingsView } from "views/settings.slint";
 import { AudioRow } from "components/audio_row.slint";
 import { Panel } from "components/panel.slint";
@@ -6,6 +6,10 @@ import { Panel } from "components/panel.slint";
 /// Satu baris audio. Urutan baris = nomor sumber di engine.
 export struct AudioSource {
     name: string,
+    // 0 desktop, 1 mic, 2 aplikasi (sama dengan AudioKind di core).
+    kind: int,
+    // Nama proses; hanya untuk aplikasi.
+    app: string,
     level: float,
     volume: float,
     muted: bool,
@@ -34,6 +38,11 @@ export component MainWindow inherits Window {
     in-out property <int> target-index;
     in-out property <int> add-kind;
     in-out property <bool> add-open;
+    // Dialog Add Audio Source.
+    in property <[string]> audio-apps;
+    in-out property <int> audio-app-index;
+    in-out property <int> audio-kind;
+    in-out property <bool> audio-add-open;
     in-out property <bool> settings-open;
     in-out property <bool> show-preview;
     in-out property <int> fps-index;
@@ -55,6 +64,9 @@ export component MainWindow inherits Window {
     callback add-kind-changed(int);
     callback add-confirmed();
     callback remove-requested();
+    callback audio-add-requested();
+    callback audio-add-confirmed();
+    callback audio-removed(int);
     callback pause-toggled();
     callback buffer-toggled();
     callback replay-requested();
@@ -124,12 +136,28 @@ export component MainWindow inherits Window {
                 title: "Audio Mixer";
                 horizontal-stretch: 2;
                 min-width: 260px;
-                for source[index] in root.sources : AudioRow {
-                    name: source.name;
-                    level: source.level;
-                    volume: source.volume;
-                    muted: source.muted;
-                    edited => { root.source-edited(index, self.volume, self.muted); }
+                ScrollView {
+                    height: 150px;
+                    VerticalLayout {
+                        spacing: 6px;
+                        for source[index] in root.sources : AudioRow {
+                            name: source.name;
+                            level: source.level;
+                            volume: source.volume;
+                            muted: source.muted;
+                            removable: root.sources.length > 1 && !root.locked;
+                            edited => { root.source-edited(index, self.volume, self.muted); }
+                            removed => { root.audio-removed(index); }
+                        }
+                    }
+                }
+                Button {
+                    text: "Add";
+                    enabled: !root.locked;
+                    clicked => {
+                        root.audio-add-open = true;
+                        root.audio-add-requested();
+                    }
                 }
             }
 
@@ -226,6 +254,61 @@ export component MainWindow inherits Window {
                 Button {
                     text: "Close";
                     clicked => { root.settings-open = false; }
+                }
+            }
+        }
+    }
+
+    // Dialog Add Audio Source: pilih jenis; untuk aplikasi pilih juga aplikasinya.
+    if root.audio-add-open : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #0009;
+        TouchArea { }
+        Rectangle {
+            width: min(parent.width - 24px, 360px);
+            height: min(parent.height - 24px, 320px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: "Add Audio Source";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                StandardListView {
+                    height: 100px;
+                    model: [{ text: "Desktop Audio" }, { text: "Microphone" }, { text: "Application Audio" }];
+                    current-item <=> root.audio-kind;
+                }
+                if root.audio-kind == 2 : ComboBox {
+                    model: root.audio-apps;
+                    current-index <=> root.audio-app-index;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Add";
+                        primary: true;
+                        enabled: root.audio-kind != 2 || root.audio-apps.length > 0;
+                        clicked => {
+                            root.audio-add-confirmed();
+                            root.audio-add-open = false;
+                        }
+                    }
+                    Button {
+                        text: "Cancel";
+                        clicked => { root.audio-add-open = false; }
+                    }
                 }
             }
         }

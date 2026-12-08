@@ -6,7 +6,7 @@ use std::{
 use recorder_engine::{Command, Target, Volume};
 use slint::{ComponentHandle, Model};
 
-use crate::{MainWindow, capture_sources, form, storage};
+use crate::{MainWindow, audio_sources, capture_sources, form, storage};
 
 type Targets = capture_sources::Shared;
 
@@ -82,6 +82,24 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_pause_toggled(move || {
         let Some(window) = weak.upgrade() else { return };
         let _ = sender.send(Command::Pause(!window.get_paused()));
+    });
+
+    let weak = window.as_weak();
+    window.on_audio_add_requested(move || {
+        let Some(window) = weak.upgrade() else { return };
+        audio_sources::open_dialog(&window);
+    });
+
+    let weak = window.as_weak();
+    window.on_audio_add_confirmed(move || {
+        let Some(window) = weak.upgrade() else { return };
+        audio_sources::add(&window);
+    });
+
+    let weak = window.as_weak();
+    window.on_audio_removed(move |index| {
+        let Some(window) = weak.upgrade() else { return };
+        audio_sources::remove(&window, index);
     });
 
     let weak = window.as_weak();

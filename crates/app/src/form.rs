@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use recorder_engine::{Settings, Volume};
+use recorder_engine::{AudioKind, AudioSourceConfig, Settings, Volume};
 use slint::{Model, ModelRc, VecModel};
 
 use crate::{AudioSource, MainWindow};
@@ -25,14 +25,26 @@ pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_stream_url(settings.stream_url.as_str().into());
     window.set_stream_key(settings.stream_key.as_str().into());
     window.set_bitrate_index(index(&BITRATES, settings.stream_kbps));
-    // Urutan baris = nomor sumber di engine (0 = desktop, 1 = mic).
-    let sources = [("Desktop", settings.desktop), ("Mic", settings.mic)].map(|(name, volume)| AudioSource {
+    // Urutan baris = nomor sumber di engine.
+    let rows: Vec<AudioSource> = settings.audio.iter().map(row).collect();
+    window.set_sources(ModelRc::new(VecModel::from(rows)));
+}
+
+/// Satu baris mixer untuk satu sumber audio.
+pub fn row(config: &AudioSourceConfig) -> AudioSource {
+    let name = match config.kind {
+        AudioKind::Desktop => "Desktop".to_string(),
+        AudioKind::Mic => "Mic".to_string(),
+        AudioKind::App => config.app.clone(),
+    };
+    AudioSource {
         name: name.into(),
+        kind: config.kind as i32,
+        app: config.app.as_str().into(),
         level: 0.0,
-        volume: volume.gain,
-        muted: volume.muted,
-    });
-    window.set_sources(ModelRc::new(VecModel::from(Vec::from(sources))));
+        volume: config.volume.gain,
+        muted: config.volume.muted,
+    }
 }
 
 pub fn read(window: &MainWindow) -> Settings {
@@ -49,16 +61,21 @@ pub fn read(window: &MainWindow) -> Settings {
         stream_url: window.get_stream_url().to_string(),
         stream_key: window.get_stream_key().to_string(),
         stream_kbps: pick(&BITRATES, window.get_bitrate_index()),
-        desktop: volume(window, 0),
-        mic: volume(window, 1),
+        audio: window.get_sources().iter().map(config).collect(),
     }
 }
 
-fn volume(window: &MainWindow, source: usize) -> Volume {
-    window
-        .get_sources()
-        .row_data(source)
-        .map_or_else(Volume::default, |row| Volume { gain: row.volume, muted: row.muted })
+fn config(row: AudioSource) -> AudioSourceConfig {
+    let kind = match row.kind {
+        1 => AudioKind::Mic,
+        2 => AudioKind::App,
+        _ => AudioKind::Desktop,
+    };
+    AudioSourceConfig {
+        kind,
+        app: row.app.to_string(),
+        volume: Volume { gain: row.volume, muted: row.muted },
+    }
 }
 
 fn index(options: &[u32], value: u32) -> i32 {

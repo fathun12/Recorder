@@ -1,15 +1,30 @@
-import { Slider, CheckBox } from "std-widgets.slint";
+import { Slider, CheckBox, Button } from "std-widgets.slint";
 
 /// Satu sumber audio: nama, meter, lalu volume dan mute (seperti mixer OBS).
 export component AudioRow inherits VerticalLayout {
     in property <string> name;
     in property <float> level;
+    in property <bool> removable;
     in-out property <float> volume: 1;
     in-out property <bool> muted;
     callback edited();
+    callback removed();
     spacing: 4px;
 
-    Text { text: root.name; }
+    HorizontalLayout {
+        spacing: 8px;
+        Text {
+            text: root.name;
+            overflow: elide;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+        }
+        Button {
+            text: "Remove";
+            enabled: root.removable;
+            clicked => { root.removed(); }
+        }
+    }
     Rectangle {
         height: 8px;
         background: #8884;

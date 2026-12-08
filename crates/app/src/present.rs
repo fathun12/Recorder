@@ -18,7 +18,7 @@ pub fn show(window: &MainWindow, event: Event) {
             window.set_paused(paused);
             if paused {
                 window.set_status("Paused".into());
-                set_levels(window, &[0.0, 0.0]);
+                clear_levels(window);
             }
         }
         Event::Progress { seconds, levels } => {
@@ -74,8 +74,13 @@ fn idle(window: &MainWindow, status: String) {
     window.set_stream_active(false);
     window.set_stream_live(false);
     window.set_busy(false);
-    set_levels(window, &[0.0, 0.0]);
+    clear_levels(window);
     window.set_status(status.into());
+}
+
+/// Meter semua baris audio kembali ke hening.
+fn clear_levels(window: &MainWindow) {
+    set_levels(window, &vec![0.0; window.get_sources().row_count()]);
 }
 
 /// Mengisi meter tiap baris audio dari puncak sinyal (0 = hening).

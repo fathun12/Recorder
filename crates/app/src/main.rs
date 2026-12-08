@@ -1,4 +1,5 @@
 mod actions;
+mod audio_sources;
 mod bind;
 mod capture_sources;
 mod form;
