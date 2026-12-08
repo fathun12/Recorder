@@ -9,6 +9,7 @@ export component MainWindow inherits Window {
 
     in property <bool> recording;
     in property <bool> busy;
+    in property <bool> paused;
     in property <string> status: "Siap";
     in property <float> desktop-level;
     in property <float> mic-level;
@@ -30,6 +31,7 @@ export component MainWindow inherits Window {
     callback volumes-changed();
     callback source-changed();
     callback refresh();
+    callback pause-toggled();
 
     property <bool> locked: root.recording || root.busy;
 
@@ -93,6 +95,11 @@ export component MainWindow inherits Window {
                 quality-index <=> root.quality-index;
                 show-cursor <=> root.show-cursor;
                 folder <=> root.folder;
+            }
+            Button {
+                text: root.paused ? "Lanjut" : "Jeda";
+                enabled: root.recording && !root.busy;
+                clicked => { root.pause-toggled(); }
             }
             Button {
                 text: root.recording ? "Stop" : "Rekam";

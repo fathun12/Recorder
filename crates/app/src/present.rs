@@ -9,6 +9,14 @@ pub fn show(window: &MainWindow, event: Event) {
             window.set_recording(true);
             window.set_busy(false);
         }
+        Event::Paused(paused) => {
+            window.set_paused(paused);
+            if paused {
+                window.set_status("Jeda".into());
+                window.set_desktop_level(0.0);
+                window.set_mic_level(0.0);
+            }
+        }
         Event::Preview(image) => {
             // Preview yang terlambat datang diabaikan kalau sudah dimatikan.
             if window.get_show_preview() {
@@ -36,6 +44,7 @@ pub fn show(window: &MainWindow, event: Event) {
 
 fn idle(window: &MainWindow, status: String) {
     window.set_recording(false);
+    window.set_paused(false);
     window.set_busy(false);
     window.set_desktop_level(0.0);
     window.set_mic_level(0.0);

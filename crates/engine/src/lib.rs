@@ -1,5 +1,6 @@
 mod audio;
 mod controller;
+mod pause;
 mod preview;
 mod video;
 mod writer;

@@ -1,6 +1,6 @@
-/target
+﻿/target
 /vendor
 /screenshot.png
 /recording.*
 
-SPEC*.md
+/docs/SPEC.md

@@ -49,6 +49,12 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
         let _ = sender.send(command);
     });
 
+    let (weak, sender) = (window.as_weak(), commands.clone());
+    window.on_pause_toggled(move || {
+        let Some(window) = weak.upgrade() else { return };
+        let _ = sender.send(Command::Pause(!window.get_paused()));
+    });
+
     let weak = window.as_weak();
     window.on_volumes_changed(move || {
         let Some(window) = weak.upgrade() else { return };

@@ -25,12 +25,14 @@ pub enum Command {
     Preview { target: Option<Target>, cursor: bool },
     Start { path: PathBuf, settings: Settings, target: Target },
     Stop,
+    Pause(bool),
     SetVolume(usize, Volume),
 }
 
 /// Kabar dari engine ke UI.
 pub enum Event {
     Started,
+    Paused(bool),
     Preview(Image),
     Progress { seconds: i64, levels: [f32; 2] },
     Saved { path: PathBuf, dropped: i64 },

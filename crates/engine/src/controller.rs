@@ -41,7 +41,7 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event)) {
                 }
                 live = open(watched, emit);
             }
-            Ok(Command::Stop | Command::SetVolume(..)) => {}
+            Ok(Command::Stop | Command::Pause(_) | Command::SetVolume(..)) => {}
             Err(RecvTimeoutError::Timeout) => match live.as_ref().map(Live::image) {
                 Some(Ok(image)) => emit(Event::Preview(image)),
                 Some(Err(error)) => {

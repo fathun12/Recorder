@@ -14,6 +14,8 @@ use recorder_media::{
     audio::{AudioInput, Source, now_100ns},
 };
 
+use crate::pause::Pause;
+
 /// Batas ketertinggalan sebelum hening diisi sendiri (200 ms).
 const LAG: i64 = SAMPLE_RATE as i64 / 5;
 
@@ -21,23 +23,36 @@ const LAG: i64 = SAMPLE_RATE as i64 / 5;
 pub type Chunk = (usize, Vec<f32>);
 
 /// Merekam sejak `start` sampai frame `end`. Channel tertutup saat semua sumber selesai.
-pub fn spawn(start: i64, end: Arc<AtomicI64>) -> (Receiver<Chunk>, [JoinHandle<Result<()>>; 2]) {
+pub fn spawn(
+    start: i64,
+    end: Arc<AtomicI64>,
+    pause: Arc<Pause>,
+) -> (Receiver<Chunk>, [JoinHandle<Result<()>>; 2]) {
     let (sender, receiver) = sync_channel(256);
     let threads = [Source::Desktop, Source::Microphone].map(|source| {
         let sender = sender.clone();
         let end = end.clone();
-        thread::spawn(move || run(source, start, &end, sender))
+        let pause = pause.clone();
+        thread::spawn(move || run(source, start, &end, &pause, sender))
     });
     (receiver, threads)
 }
 
-fn run(source: Source, start: i64, end: &AtomicI64, sender: SyncSender<Chunk>) -> Result<()> {
+fn run(
+    source: Source,
+    start: i64,
+    end: &AtomicI64,
+    pause: &Pause,
+    sender: SyncSender<Chunk>,
+) -> Result<()> {
     // Perangkat yang gagal dibuka diisi hening agar rekaman tetap jalan.
     let mut input = AudioInput::start(source)
         .map_err(|error| eprintln!("{source:?} tidak bisa dibuka: {error}"))
         .ok();
     let mut timeline = AudioTimeline::new(i64::MAX);
-    let position = |time: i64| (time - start) * SAMPLE_RATE as i64 / 10_000_000;
+    // Waktu jeda dikurangkan agar audio menyambung tepat di titik video berhenti.
+    let position =
+        |time: i64| (time - start - pause.offset_100ns()) * SAMPLE_RATE as i64 / 10_000_000;
 
     loop {
         timeline.set_limit(end.load(Ordering::Relaxed));
@@ -46,13 +61,16 @@ fn run(source: Source, start: i64, end: &AtomicI64, sender: SyncSender<Chunk>) -
         }
         let mut chunks = Vec::new();
         match &mut input {
+            // Saat jeda perangkat tetap dibaca (agar buffer-nya tidak menumpuk), datanya dibuang.
             Some(input) => input.read(100, |time, samples| {
-                chunks.push(timeline.place(position(time), samples))
+                if !pause.is_paused() {
+                    chunks.push(timeline.place(position(time), samples));
+                }
             })?,
             None => thread::sleep(Duration::from_millis(100)),
         }
         let now = position(now_100ns()?);
-        if now > timeline.written() + LAG {
+        if !pause.is_paused() && now > timeline.written() + LAG {
             chunks.push(timeline.pad_to(now - LAG / 2));
         }
         for chunk in chunks.into_iter().filter(|chunk| !chunk.is_empty()) {
