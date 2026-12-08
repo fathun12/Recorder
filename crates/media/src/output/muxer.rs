@@ -22,12 +22,14 @@ pub enum Track {
 
 impl Track {
     /// Nomor stream di output; sama dengan urutan di Header.
-    fn index(self) -> usize {
-        match self {
+    /// File tanpa video (`video` false) tidak punya stream video, jadi semua nomor maju satu.
+    fn index(self, video: bool) -> usize {
+        let index = match self {
             Track::Video => 0,
             Track::Audio => 1,
             Track::Source(source) => 2 + source,
-        }
+        };
+        index.saturating_sub(usize::from(!video))
     }
 }
 
@@ -36,6 +38,8 @@ impl Track {
 pub struct Header {
     parameters: Vec<*mut ffi::AVCodecParameters>,
     bases: Vec<Rational>,
+    /// False untuk file hanya audio.
+    video: bool,
 }
 
 // Aman: pointer dimiliki penuh oleh struct ini dan tidak pernah dibagikan.
@@ -44,10 +48,18 @@ unsafe impl Send for Header {}
 impl Header {
     /// Urutan stream: video, lalu tiap encoder audio sesuai urutan `audio`.
     pub fn new(video: &VideoEncoder, audio: &[&AudioEncoder]) -> Result<Self> {
+        Self::build(Some(video.context), audio)
+    }
+
+    /// Tanpa video: hanya stream audio (rekam audio saja).
+    pub fn audio(audio: &[&AudioEncoder]) -> Result<Self> {
+        Self::build(None, audio)
+    }
+
+    fn build(video: Option<*mut ffi::AVCodecContext>, audio: &[&AudioEncoder]) -> Result<Self> {
         // Dibuat dulu supaya Drop membebaskan pointer kalau langkah berikutnya gagal.
-        let mut header = Self { parameters: Vec::new(), bases: Vec::new() };
-        let contexts =
-            std::iter::once(video.context).chain(audio.iter().map(|encoder| encoder.context));
+        let mut header = Self { parameters: Vec::new(), bases: Vec::new(), video: video.is_some() };
+        let contexts = video.into_iter().chain(audio.iter().map(|encoder| encoder.context));
         for context in contexts {
             // Aman: context encoder sudah terbuka; hasil alloc diperiksa.
             unsafe {
@@ -77,6 +89,8 @@ impl Drop for Header {
 pub struct Muxer {
     output: Output,
     bases: Vec<Rational>,
+    /// False untuk file hanya audio.
+    video: bool,
     /// Siaran: waktu dihitung ulang dari nol di tiap koneksi.
     rebase: bool,
     /// Pengurang waktu per track (satuan time base track), ditetapkan oleh video pertama.
@@ -111,14 +125,14 @@ impl Muxer {
             })?;
         }
         output.write_header()?;
-        Ok(Self { output, bases: header.bases.clone(), rebase: false, shifts: None })
+        Ok(Self { output, bases: header.bases.clone(), video: header.video, rebase: false, shifts: None })
     }
 
     pub fn write(&mut self, track: Track, mut packet: Packet) -> Result<()> {
         if self.rebase && !self.shift(track, &mut packet) {
             return Ok(());
         }
-        let index = track.index();
+        let index = track.index(self.video);
         let target = self.output.stream(index).ok_or("stream not found")?.time_base();
         packet.set_stream(index);
         packet.rescale_ts(self.bases[index], target);
@@ -130,7 +144,7 @@ impl Muxer {
     /// False berarti paket dibuang: video harus mulai dari keyframe,
     /// dan audio tidak boleh mendahului video pertama.
     fn shift(&mut self, track: Track, packet: &mut Packet) -> bool {
-        let index = track.index();
+        let index = track.index(self.video);
         let delta = match self.shifts {
             Some(shifts) => shifts[index],
             None if matches!(track, Track::Video) && packet.is_key() => {

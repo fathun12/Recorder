@@ -26,6 +26,8 @@ export component MainWindow inherits Window {
     in property <bool> buffering;
     in property <bool> stream-active;
     in property <bool> stream-live;
+    // Sesi rekam audio saja sedang jalan.
+    in property <bool> audio-only;
     in property <string> notice;
     in property <string> status: "Ready";
     in property <image> preview;
@@ -58,6 +60,7 @@ export component MainWindow inherits Window {
     in-out property <int> bitrate-index;
     callback toggle();
     callback live-toggled();
+    callback audio-record-toggled();
     callback source-edited(int, float, bool);
     callback source-changed();
     callback add-requested();
@@ -165,11 +168,19 @@ export component MainWindow inherits Window {
                 title: "Controls";
                 min-width: 230px;
                 max-width: 230px;
-                Button {
-                    text: root.recording ? "Stop" : "Record";
-                    primary: true;
-                    enabled: !root.buffering && !root.busy;
-                    clicked => { root.toggle(); }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: root.recording && !root.audio-only ? "Stop" : "Record";
+                        primary: true;
+                        enabled: !root.buffering && !root.busy && !root.audio-only;
+                        clicked => { root.toggle(); }
+                    }
+                    Button {
+                        text: root.audio-only ? "Stop" : "Audio only";
+                        enabled: !root.buffering && !root.busy && (!root.recording || root.audio-only);
+                        clicked => { root.audio-record-toggled(); }
+                    }
                 }
                 Button {
                     text: root.buffering && root.stream-active ? "Stop stream" : "Go live";
@@ -190,7 +201,7 @@ export component MainWindow inherits Window {
                     }
                     Button {
                         text: "Save replay";
-                        enabled: (root.recording || root.buffering) && root.replay-index > 0 && !root.busy;
+                        enabled: (root.recording || root.buffering) && root.replay-index > 0 && !root.busy && !root.audio-only;
                         clicked => { root.replay-requested(); }
                     }
                 }

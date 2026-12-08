@@ -73,6 +73,12 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
         }
     });
 
+    let (weak, sender) = (window.as_weak(), commands.clone());
+    window.on_audio_record_toggled(move || {
+        let Some(window) = weak.upgrade() else { return };
+        run_audio(&window, &sender);
+    });
+
     let sender = commands.clone();
     window.on_replay_requested(move || {
         let _ = sender.send(Command::SaveReplay);
@@ -169,6 +175,24 @@ fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode:
         let path = file.then(|| settings.folder.join(format!("recording-{seconds}.mp4")));
         window.set_status("Starting...".into());
         Command::Start { path, settings, target }
+    };
+    window.set_busy(true);
+    let _ = commands.send(command);
+}
+
+/// Rekam audio saja: tanpa layar, hasilnya satu file MKA.
+fn run_audio(window: &MainWindow, commands: &Sender<Command>) {
+    let command = if window.get_recording() {
+        window.set_status("Saving...".into());
+        Command::Stop
+    } else {
+        let settings = form::read(window);
+        storage::save(&settings);
+        let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
+        let path = settings.folder.join(format!("audio-{seconds}.mka"));
+        window.set_audio_only(true);
+        window.set_status("Starting...".into());
+        Command::StartAudio { path, settings }
     };
     window.set_busy(true);
     let _ = commands.send(command);

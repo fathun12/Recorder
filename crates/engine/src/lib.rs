@@ -1,4 +1,6 @@
 mod audio;
+mod audio_only;
+mod audio_writer;
 mod controller;
 mod pause;
 mod preview;

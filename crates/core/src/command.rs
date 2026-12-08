@@ -25,6 +25,8 @@ pub enum Command {
     Preview { target: Option<Target>, cursor: bool },
     /// `path` kosong berarti hanya replay buffer, tanpa file.
     Start { path: Option<PathBuf>, settings: Settings, target: Target },
+    /// Rekam audio saja, tanpa layar dan tanpa video.
+    StartAudio { path: PathBuf, settings: Settings },
     Stop,
     Pause(bool),
     SaveReplay,

@@ -9,6 +9,7 @@ use std::{
 use recorder_core::command::{Command, Event, Image, Target};
 
 use crate::{
+    audio_only,
     preview::{Live, Sink},
     video,
 };
@@ -46,6 +47,12 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event), sink: &Sink) {
                     Err(error) => emit(Event::Failed(error.to_string())),
                 }
                 live = open(watched, sink, emit);
+            }
+            Command::StartAudio { path, settings } => {
+                match audio_only::record(&path, settings, commands, emit) {
+                    Ok(()) => emit(Event::Saved { path, dropped: 0 }),
+                    Err(error) => emit(Event::Failed(error.to_string())),
+                }
             }
             Command::Stop | Command::Pause(_) | Command::SaveReplay | Command::SetVolume(..) => {}
         }

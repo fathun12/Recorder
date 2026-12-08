@@ -159,7 +159,7 @@ fn apply(
         }
         Command::SaveReplay => replay::save(writer, folder, emit),
         Command::Stop => return false,
-        Command::Start { .. } | Command::Preview { .. } => {}
+        Command::Start { .. } | Command::StartAudio { .. } | Command::Preview { .. } => {}
     }
     true
 }

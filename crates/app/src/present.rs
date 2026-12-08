@@ -68,6 +68,7 @@ pub fn preview(window: &MainWindow, image: Image) {
 }
 
 fn idle(window: &MainWindow, status: String) {
+    window.set_audio_only(false);
     window.set_recording(false);
     window.set_buffering(false);
     window.set_paused(false);
