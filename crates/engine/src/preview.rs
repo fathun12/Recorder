@@ -7,11 +7,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use recorder_core::command::{Crop, Image, Target};
+use recorder_core::command::{Image, Layer, Place};
 use recorder_media::{
     Result,
     capture::ScreenCapture,
-    gpu::{LatestFrame, Readback},
+    gpu::{LatestFrame, Readback, Scene},
 };
 
 /// Lebar maksimum preview (skala GPU kelipatan dua: 1080p jadi 960).
@@ -22,9 +22,12 @@ const INTERVAL: Duration = Duration::from_millis(33);
 /// Tujuan gambar preview; dibagi antara thread engine dan thread preview.
 pub type Sink = Arc<Mutex<dyn Fn(Image) + Send>>;
 
-/// Capture yang sedang berjalan, plus thread preview kalau diminta.
+/// Semua sumber video yang sedang ditangkap. Lebih dari satu digabung jadi satu kanvas.
+/// Thread preview jalan kalau diminta.
 pub struct Live {
-    pub capture: ScreenCapture,
+    // Urutan field = urutan dilepas: scene dulu, baru capture.
+    scene: Option<Arc<Scene>>,
+    captures: Vec<ScreenCapture>,
     worker: Option<Worker>,
 }
 
@@ -34,16 +37,47 @@ struct Worker {
 }
 
 impl Live {
-    pub fn start(target: Target, cursor: bool, crop: Crop) -> Result<Self> {
-        Ok(Self { capture: ScreenCapture::start(target, cursor, crop)?, worker: None })
+    pub fn start(layers: &[Layer], cursor: bool) -> Result<Self> {
+        if layers.is_empty() {
+            return Err("no video sources".into());
+        }
+        // Dengan beberapa sumber, texture tangkapan harus bisa dibuka device kanvas.
+        let shared = layers.len() > 1;
+        let captures = layers
+            .iter()
+            .map(|layer| ScreenCapture::start(layer.target, cursor, layer.crop, shared))
+            .collect::<Result<Vec<_>>>()?;
+        let scene = if shared {
+            let frames: Vec<LatestFrame> = captures.iter().map(|capture| capture.frame.clone()).collect();
+            let places: Vec<Place> = layers.iter().map(|layer| layer.place).collect();
+            Some(Arc::new(Scene::new(&frames, &places)?))
+        } else {
+            None
+        };
+        Ok(Self { scene, captures, worker: None })
+    }
+
+    /// Frame yang direkam dan dilihat di preview: kanvas scene, atau tangkapan tunggal.
+    pub fn frame(&self) -> &LatestFrame {
+        match &self.scene {
+            Some(scene) => &scene.frame,
+            None => &self.captures[0].frame,
+        }
+    }
+
+    /// Menggabungkan sumber ke kanvas. Tanpa scene tidak melakukan apa-apa.
+    pub fn compose(&self) -> Result<()> {
+        self.scene.as_ref().map_or(Ok(()), |scene| scene.compose())
     }
 
     /// Mulai mengirim gambar ke `sink` dari thread sendiri, supaya thread rekam tidak terganggu.
-    pub fn watch(&mut self, sink: Sink) {
-        let frame = self.capture.frame.clone();
+    /// `compose` true: thread ini juga yang menggabungkan scene (saat tidak merekam).
+    pub fn watch(&mut self, sink: Sink, compose: bool) {
+        let frame = self.frame().clone();
+        let scene = self.scene.clone().filter(|_| compose);
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
-        let thread = thread::spawn(move || run(&frame, &sink, &flag));
+        let thread = thread::spawn(move || run(&frame, scene.as_deref(), &sink, &flag));
         self.worker = Some(Worker { stop, thread });
     }
 }
@@ -58,7 +92,7 @@ impl Drop for Live {
     }
 }
 
-fn run(frame: &LatestFrame, sink: &Sink, stop: &AtomicBool) {
+fn run(frame: &LatestFrame, scene: Option<&Scene>, sink: &Sink, stop: &AtomicBool) {
     // Dibuat di thread ini karena objek D3D11 Readback tidak dikirim antar thread.
     let readback = match Readback::new(frame, WIDTH) {
         Ok(readback) => readback,
@@ -66,6 +100,11 @@ fn run(frame: &LatestFrame, sink: &Sink, stop: &AtomicBool) {
     };
     let mut next = Instant::now();
     while !stop.load(Ordering::Relaxed) {
+        if let Some(scene) = scene {
+            if let Err(error) = scene.compose() {
+                return eprintln!("Scene stopped: {error}");
+            }
+        }
         match readback.read() {
             Ok(image) => {
                 if let Ok(show) = sink.lock() {

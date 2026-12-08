@@ -30,11 +30,37 @@ pub struct Crop {
     pub height: f32,
 }
 
+/// Letak satu sumber di kanvas scene sebagai pecahan kanvas (0.0 sampai 1.0).
+#[derive(Clone, Copy, PartialEq)]
+pub struct Place {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+impl Default for Place {
+    /// Memenuhi seluruh kanvas.
+    fn default() -> Self {
+        Self { x: 0.0, y: 0.0, width: 1.0, height: 1.0 }
+    }
+}
+
+/// Satu sumber video di scene: apa yang ditangkap, bagian mana, dan di mana letaknya.
+/// Urutan di daftar = urutan tumpukan; yang pertama paling bawah dan menentukan ukuran kanvas.
+#[derive(Clone, Copy)]
+pub struct Layer {
+    pub target: Target,
+    pub crop: Crop,
+    pub place: Place,
+}
+
 /// Perintah dari UI ke engine.
 pub enum Command {
-    Preview { target: Option<Target>, cursor: bool, crop: Crop },
+    /// `layers` kosong berarti tanpa preview.
+    Preview { layers: Vec<Layer>, cursor: bool },
     /// `path` kosong berarti hanya replay buffer, tanpa file.
-    Start { path: Option<PathBuf>, settings: Settings, target: Target, crop: Crop },
+    Start { path: Option<PathBuf>, settings: Settings, layers: Vec<Layer> },
     /// Rekam audio saja, tanpa layar dan tanpa video.
     StartAudio { path: PathBuf, settings: Settings },
     Stop,

@@ -12,7 +12,7 @@ use std::{
 
 use recorder_core::{
     clock::SAMPLE_RATE,
-    command::{Command, Crop, Event, Target},
+    command::{Command, Event, Layer},
     mixer::Volume,
     settings::Settings,
 };
@@ -26,8 +26,7 @@ const IDLE: Duration = Duration::from_millis(100);
 /// Merekam sampai diperintah berhenti. Mengembalikan jumlah frame yang terlewat.
 pub fn record(
     path: Option<&Path>,
-    target: Target,
-    crop: Crop,
+    layers: &[Layer],
     settings: Settings,
     commands: &Receiver<Command>,
     emit: &impl Fn(Event),
@@ -41,13 +40,14 @@ pub fn record(
         fs::create_dir_all(folder)?;
     }
 
-    let mut live = Live::start(target, settings.cursor, crop)?;
+    let mut live = Live::start(layers, settings.cursor)?;
     if settings.preview {
-        live.watch(sink.clone());
+        // Kanvas scene digabung oleh loop rekam di bawah, bukan oleh thread preview.
+        live.watch(sink.clone(), false);
     }
     // Tanpa path (hanya replay buffer) tidak ada file yang ditulis.
     let mkv = path.map(|path| path.with_extension("mkv"));
-    let mut writer = Writer::new(mkv.as_deref(), &live.capture.frame, &settings)?;
+    let mut writer = Writer::new(mkv.as_deref(), live.frame(), &settings)?;
     let fps = settings.fps as i64;
     let mut volumes: Vec<Volume> = settings.audio.iter().map(|config| config.volume).collect();
 
@@ -97,6 +97,7 @@ pub fn record(
             continue;
         }
 
+        live.compose()?;
         writer.video(pts)?;
         encoded += 1;
         for (source, chunk) in chunks.try_iter() {

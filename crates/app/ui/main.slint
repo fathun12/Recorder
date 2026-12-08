@@ -41,8 +41,8 @@ export component MainWindow inherits Window {
     in-out property <int> target-index;
     in-out property <int> add-kind;
     in-out property <bool> add-open;
-    // Sedang memilih region dengan seretan di preview.
-    in property <bool> selecting;
+    // Seretan di preview sedang memilih: 0 tidak, 1 bagian sumber (region), 2 letak sumber di scene.
+    in property <int> selecting;
     // Dialog Add Audio Source.
     in property <[string]> audio-apps;
     in-out property <int> audio-app-index;
@@ -71,6 +71,7 @@ export component MainWindow inherits Window {
     callback add-confirmed();
     callback remove-requested();
     callback region-requested();
+    callback place-requested();
     // Dua titik seretan sebagai pecahan gambar preview: x1, y1, x2, y2.
     callback region-dragged(float, float, float, float);
     callback audio-add-requested();
@@ -104,7 +105,7 @@ export component MainWindow inherits Window {
                 image-fit: contain;
             }
             // Memilih region: seret di atas preview.
-            if root.selecting : Rectangle {
+            if root.selecting != 0 : Rectangle {
                 area := TouchArea {
                     mouse-cursor: MouseCursor.crosshair;
                     pointer-event(event) => {
@@ -131,7 +132,7 @@ export component MainWindow inherits Window {
 
         // Deretan panel di bawah preview, seperti OBS.
         HorizontalLayout {
-            height: 260px;
+            height: 300px;
             spacing: 8px;
 
             Panel {
@@ -139,7 +140,7 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 min-width: 250px;
                 Rectangle {
-                    height: 150px;
+                    height: 100px;
                     StandardListView {
                         width: 100%;
                         height: 100%;
@@ -165,13 +166,21 @@ export component MainWindow inherits Window {
                     }
                     Button {
                         text: "Remove";
-                        enabled: !root.locked && root.capture-index >= 0;
+                        enabled: !root.locked && root.selecting == 0 && root.capture-index >= 0;
                         clicked => { root.remove-requested(); }
                     }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
                     Button {
-                        text: root.selecting ? "Cancel" : "Region";
-                        enabled: root.selecting || (!root.locked && root.capture-index >= 0);
+                        text: root.selecting == 1 ? "Cancel" : "Region";
+                        enabled: root.selecting == 1 || (root.selecting == 0 && !root.locked && root.capture-index >= 0);
                         clicked => { root.region-requested(); }
+                    }
+                    Button {
+                        text: root.selecting == 2 ? "Cancel" : "Place";
+                        enabled: root.selecting == 2 || (root.selecting == 0 && !root.locked && root.capture-index > 0);
+                        clicked => { root.place-requested(); }
                     }
                 }
             }

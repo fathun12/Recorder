@@ -25,6 +25,8 @@ struct Handler {
     latest: Option<LatestFrame>,
     ready: mpsc::Sender<LatestFrame>,
     crop: Crop,
+    /// Texture tujuan harus bisa dibuka device lain (dipakai scene).
+    shared: bool,
     /// Ditetapkan dari frame pertama.
     region: Region,
 }
@@ -56,7 +58,7 @@ impl Handler {
             desc.Usage = D3D11_USAGE_DEFAULT;
             desc.BindFlags = (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32;
             desc.CPUAccessFlags = 0;
-            desc.MiscFlags = 0;
+            desc.MiscFlags = if self.shared { D3D11_RESOURCE_MISC_SHARED.0 as u32 } else { 0 };
             self.device.CreateTexture2D(&desc, None, Some(&mut texture))?;
         }
         Ok(LatestFrame {
@@ -70,7 +72,7 @@ impl Handler {
 }
 
 impl GraphicsCaptureApiHandler for Handler {
-    type Flags = (mpsc::Sender<LatestFrame>, Crop);
+    type Flags = (mpsc::Sender<LatestFrame>, Crop, bool);
     type Error = Error;
 
     fn new(ctx: Context<Self::Flags>) -> Result<Self, Error> {
@@ -78,13 +80,14 @@ impl GraphicsCaptureApiHandler for Handler {
         unsafe {
             let _ = ctx.device_context.cast::<ID3D11Multithread>()?.SetMultithreadProtected(true);
         }
-        let (ready, crop) = ctx.flags;
+        let (ready, crop, shared) = ctx.flags;
         Ok(Self {
             device: ctx.device,
             context: ctx.device_context,
             latest: None,
             ready,
             crop,
+            shared,
             region: (0, 0, 0, 0),
         })
     }
@@ -120,6 +123,10 @@ impl GraphicsCaptureApiHandler for Handler {
                     self.context.CopySubresourceRegion(
                         &latest.texture, 0, 0, 0, 0, source, 0, Some(&area),
                     );
+                    // Tanpa Flush, device lain bisa membaca texture bersama yang belum selesai ditulis.
+                    if self.shared {
+                        self.context.Flush();
+                    }
                 }
             }
             if first {
@@ -136,7 +143,7 @@ pub struct ScreenCapture {
 }
 
 impl ScreenCapture {
-    pub fn start(target: Target, cursor: bool, crop: Crop) -> crate::Result<Self> {
+    pub fn start(target: Target, cursor: bool, crop: Crop, shared: bool) -> crate::Result<Self> {
         let (ready, receiver) = mpsc::channel();
         let cursor = if cursor {
             CursorCaptureSettings::WithCursor
@@ -154,7 +161,7 @@ impl ScreenCapture {
                     MinimumUpdateIntervalSettings::Default,
                     DirtyRegionSettings::Default,
                     ColorFormat::Bgra8,
-                    (ready, crop),
+                    (ready, crop, shared),
                 ))?
             };
         }

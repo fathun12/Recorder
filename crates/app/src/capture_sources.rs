@@ -1,21 +1,25 @@
 use std::{cell::RefCell, rc::Rc};
 
-use recorder_engine::{Crop, Target, TargetInfo};
+use recorder_engine::{Crop, Layer, Place, Target, TargetInfo};
 use slint::{ModelRc, SharedString, StandardListViewItem, VecModel};
 
 use crate::MainWindow;
 
 pub type Shared = Rc<RefCell<CaptureSources>>;
 
-/// Satu sumber di panel: layar atau jendela, dengan potongan (region) kalau ada.
+/// Letak bawaan sumber kedua dan seterusnya: pojok kanan bawah kanvas.
+pub const CORNER: Place = Place { x: 0.65, y: 0.65, width: 0.33, height: 0.33 };
+
+/// Satu lapisan scene: layar atau jendela, bagian yang diambil, dan letaknya di kanvas.
 struct Added {
     target: Target,
     name: String,
     crop: Crop,
+    place: Place,
 }
 
-/// Daftar sumber tangkapan (layar atau jendela) di panel Sources.
-/// Satu sumber aktif sekaligus: baris yang dipilih.
+/// Daftar sumber video di panel Sources. Semuanya masuk scene, yang pertama paling bawah.
+/// Baris yang dipilih hanya menentukan sumber mana yang diubah (Region, Place, Remove).
 #[derive(Default)]
 pub struct CaptureSources {
     /// Layar dan jendela yang ada saat dialog dibuka.
@@ -27,10 +31,31 @@ pub struct CaptureSources {
 }
 
 impl CaptureSources {
-    /// Sumber dan potongan yang dipilih di panel; None kalau daftar kosong.
-    pub fn active(&self, window: &MainWindow) -> Option<(Target, Crop)> {
-        let row = usize::try_from(window.get_capture_index()).ok()?;
-        self.added.get(row).map(|added| (added.target, added.crop))
+    /// Seluruh scene. Sumber pertama selalu memenuhi kanvas.
+    pub fn layers(&self) -> Vec<Layer> {
+        self.added
+            .iter()
+            .enumerate()
+            .map(|(index, added)| Layer {
+                target: added.target,
+                crop: added.crop,
+                place: if index == 0 { Place::default() } else { added.place },
+            })
+            .collect()
+    }
+
+    /// Yang ditampilkan di preview: scene, kecuali saat memilih region, yaitu sumber terpilih utuh
+    /// supaya area bisa digambar di atasnya.
+    pub fn preview_layers(&self, window: &MainWindow) -> Vec<Layer> {
+        if window.get_selecting() != 1 {
+            return self.layers();
+        }
+        usize::try_from(window.get_capture_index())
+            .ok()
+            .and_then(|row| self.added.get(row))
+            .map(|added| Layer { target: added.target, crop: Crop::default(), place: Place::default() })
+            .into_iter()
+            .collect()
     }
 }
 
@@ -39,7 +64,7 @@ fn matches_kind(target: Target, kind: i32) -> bool {
     matches!((target, kind), (Target::Monitor(_), 0) | (Target::Window(_), 1))
 }
 
-/// Daftar awal berisi layar pertama, seperti pilihan bawaan sebelumnya.
+/// Daftar awal berisi layar pertama.
 pub fn init(window: &MainWindow, shared: &Shared) {
     let mut guard = shared.borrow_mut();
     let state: &mut CaptureSources = &mut guard;
@@ -49,6 +74,7 @@ pub fn init(window: &MainWindow, shared: &Shared) {
             target: first.target,
             name: first.name.clone(),
             crop: Crop::default(),
+            place: CORNER,
         });
     }
     show_list(window, state);
@@ -75,7 +101,7 @@ pub fn fill_choices(window: &MainWindow, shared: &Shared, kind: i32) {
     window.set_target_index(0);
 }
 
-/// Tombol Add: menambahkan pilihan dropdown ke daftar dan menjadikannya aktif.
+/// Tombol Add: menambahkan pilihan dropdown sebagai lapisan paling atas.
 pub fn add(window: &MainWindow, shared: &Shared) -> bool {
     let mut guard = shared.borrow_mut();
     let state: &mut CaptureSources = &mut guard;
@@ -85,7 +111,12 @@ pub fn add(window: &MainWindow, shared: &Shared) -> bool {
         return false;
     };
     let info = &state.available[choice];
-    state.added.push(Added { target: info.target, name: info.name.clone(), crop: Crop::default() });
+    state.added.push(Added {
+        target: info.target,
+        name: info.name.clone(),
+        crop: Crop::default(),
+        place: CORNER,
+    });
     show_list(window, state);
     window.set_capture_index(state.added.len() as i32 - 1);
     window.set_add_open(false);
@@ -106,15 +137,24 @@ pub fn remove(window: &MainWindow, shared: &Shared) {
     window.set_capture_index(window.get_capture_index().min(last));
 }
 
-/// Menyimpan region untuk baris yang dipilih (Crop::default() = tanpa region).
+/// Menyimpan bagian yang diambil untuk baris terpilih (Crop::default() = seluruh sumber).
 pub fn set_crop(window: &MainWindow, shared: &Shared, crop: Crop) {
+    edit(window, shared, |added| added.crop = crop);
+}
+
+/// Menyimpan letak di kanvas untuk baris terpilih.
+pub fn set_place(window: &MainWindow, shared: &Shared, place: Place) {
+    edit(window, shared, |added| added.place = place);
+}
+
+fn edit(window: &MainWindow, shared: &Shared, change: impl FnOnce(&mut Added)) {
     let mut guard = shared.borrow_mut();
     let state: &mut CaptureSources = &mut guard;
     let row = window.get_capture_index();
     let Some(added) = usize::try_from(row).ok().and_then(|row| state.added.get_mut(row)) else {
         return;
     };
-    added.crop = crop;
+    change(added);
     show_list(window, state);
     // Model baru bisa mengosongkan pilihan; kembalikan ke baris yang sama.
     window.set_capture_index(row);

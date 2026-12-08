@@ -6,13 +6,16 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use recorder_core::command::{Command, Crop, Event, Image, Target};
+use recorder_core::command::{Command, Event, Image, Layer};
 
 use crate::{
     audio_only,
     preview::{Live, Sink},
     video,
 };
+
+/// Sumber preview terakhir dan apakah kursor ikut tergambar.
+type Watched = (Vec<Layer>, bool);
 
 /// Menjalankan engine di thread sendiri sampai semua pengirim perintah dilepas.
 /// `show` menerima gambar preview langsung dari thread preview, bukan dari thread engine.
@@ -27,26 +30,26 @@ pub fn start(
 }
 
 fn run(commands: &Receiver<Command>, emit: &impl Fn(Event), sink: &Sink) {
-    let mut watched = None;
+    let mut watched: Watched = (Vec::new(), true);
     let mut live: Option<Live> = None;
     // Preview berjalan di thread sendiri, jadi thread ini tidur sampai ada perintah.
     while let Ok(command) = commands.recv() {
         match command {
-            Command::Preview { target, cursor, crop } => {
-                watched = target.map(|target| (target, cursor, crop));
+            Command::Preview { layers, cursor } => {
+                watched = (layers, cursor);
                 drop(live.take());
-                live = open(watched, sink, emit);
+                live = open(&watched, sink, emit);
             }
-            Command::Start { path, settings, target, crop } => {
+            Command::Start { path, settings, layers } => {
                 drop(live.take());
-                match video::record(path.as_deref(), target, crop, settings, commands, emit, sink) {
+                match video::record(path.as_deref(), &layers, settings, commands, emit, sink) {
                     Ok(dropped) => emit(match path {
                         Some(path) => Event::Saved { path, dropped },
                         None => Event::Stopped,
                     }),
                     Err(error) => emit(Event::Failed(error.to_string())),
                 }
-                live = open(watched, sink, emit);
+                live = open(&watched, sink, emit);
             }
             Command::StartAudio { path, settings } => {
                 match audio_only::record(&path, settings, commands, emit) {
@@ -59,11 +62,15 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event), sink: &Sink) {
     }
 }
 
-fn open(watched: Option<(Target, bool, Crop)>, sink: &Sink, emit: &impl Fn(Event)) -> Option<Live> {
-    let (target, cursor, crop) = watched?;
-    let mut live = Live::start(target, cursor, crop)
+fn open(watched: &Watched, sink: &Sink, emit: &impl Fn(Event)) -> Option<Live> {
+    let (layers, cursor) = watched;
+    if layers.is_empty() {
+        return None;
+    }
+    let mut live = Live::start(layers, *cursor)
         .map_err(|error| emit(Event::Failed(error.to_string())))
         .ok()?;
-    live.watch(sink.clone());
+    // Saat tidak merekam, thread preview yang menggabungkan scene.
+    live.watch(sink.clone(), true);
     Some(live)
 }

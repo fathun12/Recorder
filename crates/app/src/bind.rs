@@ -1,12 +1,12 @@
-use std::{
-    sync::mpsc::Sender,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::sync::mpsc::Sender;
 
-use recorder_engine::{Command, Crop, Target, Volume};
+use recorder_engine::{Command, Volume};
 use slint::{ComponentHandle, Model};
 
-use crate::{MainWindow, audio_sources, capture_sources, form, region, storage};
+use crate::{
+    MainWindow, audio_sources, capture_sources, region,
+    session::{self, Mode, watch},
+};
 
 type Targets = capture_sources::Shared;
 
@@ -54,7 +54,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_toggle(move || {
         let Some(window) = weak.upgrade() else { return };
         if !window.get_buffering() {
-            run(&window, &list, &sender, Mode::Record);
+            session::run(&window, &list, &sender, Mode::Record);
         }
     });
 
@@ -62,7 +62,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_live_toggled(move || {
         let Some(window) = weak.upgrade() else { return };
         if !window.get_recording() {
-            run(&window, &list, &sender, Mode::Live);
+            session::run(&window, &list, &sender, Mode::Live);
         }
     });
 
@@ -70,14 +70,14 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_buffer_toggled(move || {
         let Some(window) = weak.upgrade() else { return };
         if !window.get_recording() {
-            run(&window, &list, &sender, Mode::Buffer);
+            session::run(&window, &list, &sender, Mode::Buffer);
         }
     });
 
     let (weak, sender) = (window.as_weak(), commands.clone());
     window.on_audio_record_toggled(move || {
         let Some(window) = weak.upgrade() else { return };
-        run_audio(&window, &sender);
+        session::run_audio(&window, &sender);
     });
 
     let sender = commands.clone();
@@ -123,93 +123,4 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
         }
         let _ = commands.send(Command::SetVolume(source, Volume { gain, muted }));
     });
-}
-
-fn selected(window: &MainWindow, targets: &Targets) -> Option<(Target, Crop)> {
-    targets.borrow().active(window)
-}
-
-/// Memberi tahu engine sumber mana yang ditampilkan di preview.
-pub fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
-    let active = selected(window, targets).filter(|_| window.get_show_preview());
-    if active.is_none() {
-        window.set_preview(Default::default());
-    }
-    let _ = commands.send(Command::Preview {
-        target: active.map(|(target, _)| target),
-        cursor: window.get_show_cursor(),
-        // Saat memilih region, preview menampilkan sumber utuh supaya area bisa digambar di atasnya.
-        crop: if window.get_selecting() {
-            Crop::default()
-        } else {
-            active.map(|(_, crop)| crop).unwrap_or_default()
-        },
-    });
-}
-
-/// Jenis sesi yang dimulai dari tombol.
-#[derive(Clone, Copy, PartialEq)]
-enum Mode {
-    /// Rekam ke file; ikut siaran kalau opsi stream dicentang.
-    Record,
-    /// Hanya replay buffer, tanpa file dan tanpa siaran.
-    Buffer,
-    /// Siaran langsung tanpa file (plus replay buffer kalau aktif).
-    Live,
-}
-
-/// Memulai atau menghentikan sesi sesuai `mode`.
-fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode: Mode) {
-    let file = mode == Mode::Record;
-    let running = if file { window.get_recording() } else { window.get_buffering() };
-    let command = if running {
-        window.set_status("Saving...".into());
-        Command::Stop
-    } else {
-        let Some((target, crop)) = selected(window, targets) else {
-            window.set_status("Add a source first".into());
-            return;
-        };
-        // Memulai sesi mengakhiri pemilihan region; preview kembali memakai region tersimpan.
-        if window.get_selecting() {
-            window.set_selecting(false);
-            watch(window, targets, commands);
-        }
-        let mut settings = form::read(window);
-        if mode == Mode::Buffer && settings.replay == 0 {
-            window.set_status("Choose a replay length first".into());
-            return;
-        }
-        storage::save(&settings);
-        // Yang tersimpan tetap pilihan user; penyesuaian ini hanya untuk sesi ini.
-        match mode {
-            Mode::Record => {}
-            Mode::Buffer => settings.stream = false,
-            Mode::Live => settings.stream = true,
-        }
-        let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
-        let path = file.then(|| settings.folder.join(format!("recording-{seconds}.mp4")));
-        window.set_status("Starting...".into());
-        Command::Start { path, settings, target, crop }
-    };
-    window.set_busy(true);
-    let _ = commands.send(command);
-}
-
-/// Rekam audio saja: tanpa layar, hasilnya satu file MKA.
-fn run_audio(window: &MainWindow, commands: &Sender<Command>) {
-    let command = if window.get_recording() {
-        window.set_status("Saving...".into());
-        Command::Stop
-    } else {
-        let settings = form::read(window);
-        storage::save(&settings);
-        let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
-        let path = settings.folder.join(format!("audio-{seconds}.mka"));
-        window.set_audio_only(true);
-        window.set_status("Starting...".into());
-        Command::StartAudio { path, settings }
-    };
-    window.set_busy(true);
-    let _ = commands.send(command);
 }

@@ -6,6 +6,7 @@ mod form;
 mod hotkeys;
 mod present;
 mod region;
+mod session;
 mod storage;
 mod tray;
 
