@@ -1,5 +1,6 @@
 use ffmpeg_next as ffmpeg;
 
+pub mod audio;
 pub mod capture;
 pub mod encode;
 pub mod gpu;

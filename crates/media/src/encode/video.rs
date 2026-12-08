@@ -1,6 +1,6 @@
 use std::{ffi::c_void, ptr};
 
-use ffmpeg_next::{self as ffmpeg, Packet, ffi, packet::Mut};
+use ffmpeg_next::{Packet, ffi};
 use windows::{Win32::Graphics::Direct3D11::*, core::Interface};
 
 use crate::{Result, check, gpu::{LatestFrame, Nv12Converter}};
@@ -88,21 +88,8 @@ impl VideoEncoder {
         self.drain(sink)
     }
 
-    fn drain(&mut self, mut sink: impl FnMut(Packet) -> Result<()>) -> Result<()> {
-        loop {
-            let mut packet = Packet::empty();
-            // Aman: context terbuka dan packet valid.
-            let code = unsafe { ffi::avcodec_receive_packet(self.context, packet.as_mut_ptr()) };
-            if code >= 0 {
-                sink(packet)?;
-                continue;
-            }
-            return match ffmpeg::Error::from(code) {
-                ffmpeg::Error::Eof => Ok(()),
-                ffmpeg::Error::Other { errno: ffmpeg::util::error::EAGAIN } => Ok(()),
-                error => Err(error.into()),
-            };
-        }
+    fn drain(&mut self, sink: impl FnMut(Packet) -> Result<()>) -> Result<()> {
+        super::drain(self.context, sink)
     }
 }
 
