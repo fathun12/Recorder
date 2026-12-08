@@ -17,6 +17,8 @@ export component SettingsView inherits GridLayout {
     in-out property <string> stream-url;
     in-out property <string> stream-key;
     in-out property <int> bitrate-index;
+    in-out property <bool> show-preview;
+    callback preview-changed();
     spacing: 6px;
 
     Row {
@@ -46,6 +48,10 @@ export component SettingsView inherits GridLayout {
     Row {
         Label { text: "Cursor"; }
         CheckBox { text: "Capture cursor"; checked <=> root.show-cursor; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Preview"; }
+        CheckBox { text: "Show preview"; checked <=> root.show-preview; enabled: !root.locked; toggled => { root.preview-changed(); } }
     }
     Row {
         Label { text: "Stream"; }

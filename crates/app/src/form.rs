@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
 use recorder_engine::{Settings, Volume};
+use slint::{Model, ModelRc, VecModel};
 
-use crate::MainWindow;
+use crate::{AudioSource, MainWindow};
 
 // Urutan sama dengan pilihan di views/settings.slint.
 const FPS: [u32; 2] = [60, 30];
@@ -24,10 +25,14 @@ pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_stream_url(settings.stream_url.as_str().into());
     window.set_stream_key(settings.stream_key.as_str().into());
     window.set_bitrate_index(index(&BITRATES, settings.stream_kbps));
-    window.set_desktop_volume(settings.desktop.gain);
-    window.set_desktop_muted(settings.desktop.muted);
-    window.set_mic_volume(settings.mic.gain);
-    window.set_mic_muted(settings.mic.muted);
+    // Urutan baris = nomor sumber di engine (0 = desktop, 1 = mic).
+    let sources = [("Desktop", settings.desktop), ("Mic", settings.mic)].map(|(name, volume)| AudioSource {
+        name: name.into(),
+        level: 0.0,
+        volume: volume.gain,
+        muted: volume.muted,
+    });
+    window.set_sources(ModelRc::new(VecModel::from(Vec::from(sources))));
 }
 
 pub fn read(window: &MainWindow) -> Settings {
@@ -44,9 +49,16 @@ pub fn read(window: &MainWindow) -> Settings {
         stream_url: window.get_stream_url().to_string(),
         stream_key: window.get_stream_key().to_string(),
         stream_kbps: pick(&BITRATES, window.get_bitrate_index()),
-        desktop: Volume { gain: window.get_desktop_volume(), muted: window.get_desktop_muted() },
-        mic: Volume { gain: window.get_mic_volume(), muted: window.get_mic_muted() },
+        desktop: volume(window, 0),
+        mic: volume(window, 1),
     }
+}
+
+fn volume(window: &MainWindow, source: usize) -> Volume {
+    window
+        .get_sources()
+        .row_data(source)
+        .map_or_else(Volume::default, |row| Volume { gain: row.volume, muted: row.muted })
 }
 
 fn index(options: &[u32], value: u32) -> i32 {

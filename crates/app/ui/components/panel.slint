@@ -1,0 +1,18 @@
+import { Palette } from "std-widgets.slint";
+
+/// Kotak berjudul seperti dock di OBS.
+export component Panel inherits Rectangle {
+    in property <string> title;
+    background: Palette.alternate-background;
+    border-color: Palette.border;
+    border-width: 1px;
+    border-radius: 4px;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        alignment: start;
+        Text { text: root.title; font-weight: 700; color: Palette.alternate-foreground; }
+        @children
+    }
+}

@@ -44,7 +44,6 @@ pub enum StreamState {
 pub enum Event {
     Started { buffer: bool, stream: bool },
     Paused(bool),
-    Preview(Image),
     Progress { seconds: i64, levels: [f32; 2] },
     Saved { path: PathBuf, dropped: i64 },
     Stopped,

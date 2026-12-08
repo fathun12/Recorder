@@ -1,27 +1,45 @@
 use std::{
-    cell::RefCell,
-    rc::Rc,
     sync::mpsc::Sender,
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use recorder_engine::{Command, Target, TargetInfo};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use recorder_engine::{Command, Target, Volume};
+use slint::{ComponentHandle, Model};
 
-use crate::{MainWindow, form, storage};
+use crate::{MainWindow, capture_sources, form, storage};
 
-type Targets = Rc<RefCell<Vec<TargetInfo>>>;
+type Targets = capture_sources::Shared;
 
 /// Menghubungkan aksi di UI ke perintah engine.
 pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     let targets = Targets::default();
-    refresh(window, &targets);
+    capture_sources::init(window, &targets);
     watch(window, &targets, &commands);
 
-    let (weak, list, sender) = (window.as_weak(), targets.clone(), commands.clone());
-    window.on_refresh(move || {
+    let (weak, list) = (window.as_weak(), targets.clone());
+    window.on_add_requested(move || {
         let Some(window) = weak.upgrade() else { return };
-        refresh(&window, &list);
+        capture_sources::open_dialog(&window, &list);
+    });
+
+    let (weak, list) = (window.as_weak(), targets.clone());
+    window.on_add_kind_changed(move |kind| {
+        let Some(window) = weak.upgrade() else { return };
+        capture_sources::fill_choices(&window, &list, kind);
+    });
+
+    let (weak, list, sender) = (window.as_weak(), targets.clone(), commands.clone());
+    window.on_add_confirmed(move || {
+        let Some(window) = weak.upgrade() else { return };
+        if capture_sources::add(&window, &list) {
+            watch(&window, &list, &sender);
+        }
+    });
+
+    let (weak, list, sender) = (window.as_weak(), targets.clone(), commands.clone());
+    window.on_remove_requested(move || {
+        let Some(window) = weak.upgrade() else { return };
+        capture_sources::remove(&window, &list);
         watch(&window, &list, &sender);
     });
 
@@ -67,24 +85,22 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     });
 
     let weak = window.as_weak();
-    window.on_volumes_changed(move || {
+    window.on_source_edited(move |source, gain, muted| {
         let Some(window) = weak.upgrade() else { return };
-        let settings = form::read(&window);
-        let _ = commands.send(Command::SetVolume(0, settings.desktop));
-        let _ = commands.send(Command::SetVolume(1, settings.mic));
+        let source = source as usize;
+        // Model menyimpan nilai terbaru; form::read membacanya saat settings disimpan.
+        let rows = window.get_sources();
+        if let Some(mut row) = rows.row_data(source) {
+            row.volume = gain;
+            row.muted = muted;
+            rows.set_row_data(source, row);
+        }
+        let _ = commands.send(Command::SetVolume(source, Volume { gain, muted }));
     });
 }
 
-fn refresh(window: &MainWindow, targets: &Targets) {
-    let list = recorder_engine::targets();
-    let names: Vec<SharedString> = list.iter().map(|info| info.name.as_str().into()).collect();
-    *targets.borrow_mut() = list;
-    window.set_targets(ModelRc::new(VecModel::from(names)));
-    window.set_target_index(0);
-}
-
 fn selected(window: &MainWindow, targets: &Targets) -> Option<Target> {
-    targets.borrow().get(window.get_target_index() as usize).map(|info| info.target)
+    targets.borrow().active(window)
 }
 
 /// Memberi tahu engine sumber mana yang ditampilkan di preview.
@@ -115,7 +131,10 @@ fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode:
         window.set_status("Saving...".into());
         Command::Stop
     } else {
-        let Some(target) = selected(window, targets) else { return };
+        let Some(target) = selected(window, targets) else {
+            window.set_status("Add a source first".into());
+            return;
+        };
         let mut settings = form::read(window);
         if mode == Mode::Buffer && settings.replay == 0 {
             window.set_status("Choose a replay length first".into());

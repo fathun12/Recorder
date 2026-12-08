@@ -10,7 +10,7 @@ mod writer;
 pub use controller::start;
 pub use recorder_media::capture::targets;
 pub use recorder_core::{
-    command::{Command, Event, StreamState, Target, TargetInfo},
+    command::{Command, Event, Image, StreamState, Target, TargetInfo},
     mixer::Volume,
     settings::Settings,
 };

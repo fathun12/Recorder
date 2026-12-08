@@ -1,11 +1,20 @@
-import { Button, ComboBox, CheckBox, HorizontalBox } from "std-widgets.slint";
+import { Button, ComboBox, Palette, StandardListView } from "std-widgets.slint";
 import { SettingsView } from "views/settings.slint";
 import { AudioRow } from "components/audio_row.slint";
+import { Panel } from "components/panel.slint";
+
+/// Satu baris audio. Urutan baris = nomor sumber di engine.
+export struct AudioSource {
+    name: string,
+    level: float,
+    volume: float,
+    muted: bool,
+}
 
 export component MainWindow inherits Window {
     title: "Recorder";
-    preferred-width: 860px;
-    preferred-height: 760px;
+    preferred-width: 900px;
+    preferred-height: 780px;
 
     in property <bool> recording;
     in property <bool> busy;
@@ -15,16 +24,18 @@ export component MainWindow inherits Window {
     in property <bool> stream-live;
     in property <string> notice;
     in property <string> status: "Ready";
-    in property <float> desktop-level;
-    in property <float> mic-level;
     in property <image> preview;
+    // Pilihan di dialog Add Source (sudah disaring menurut jenis).
     in property <[string]> targets;
+    in property <[AudioSource]> sources;
+    // Sumber tangkapan yang sudah ditambahkan, tampil di panel Sources.
+    in property <[StandardListViewItem]> capture-list;
+    in-out property <int> capture-index: -1;
     in-out property <int> target-index;
+    in-out property <int> add-kind;
+    in-out property <bool> add-open;
+    in-out property <bool> settings-open;
     in-out property <bool> show-preview;
-    in-out property <float> desktop-volume: 1;
-    in-out property <float> mic-volume: 1;
-    in-out property <bool> desktop-muted;
-    in-out property <bool> mic-muted;
     in-out property <int> fps-index;
     in-out property <int> codec-index;
     in-out property <int> size-index;
@@ -38,107 +49,237 @@ export component MainWindow inherits Window {
     in-out property <int> bitrate-index;
     callback toggle();
     callback live-toggled();
-    callback volumes-changed();
+    callback source-edited(int, float, bool);
     callback source-changed();
-    callback refresh();
+    callback add-requested();
+    callback add-kind-changed(int);
+    callback add-confirmed();
+    callback remove-requested();
     callback pause-toggled();
     callback buffer-toggled();
     callback replay-requested();
 
     property <bool> locked: root.recording || root.buffering || root.busy;
 
-    HorizontalBox {
-        spacing: 12px;
-        VerticalLayout {
-            spacing: 8px;
-            Rectangle {
-                min-width: 480px;
-                min-height: 270px;
-                background: black;
-                Image {
-                    width: 100%;
-                    height: 100%;
-                    source: root.preview;
-                    image-fit: contain;
-                }
-            }
-            Text { text: root.status; wrap: word-wrap; }
-            Text { text: root.notice; wrap: word-wrap; }
-            AudioRow {
-                name: "Desktop";
-                level: root.desktop-level;
-                volume <=> root.desktop-volume;
-                muted <=> root.desktop-muted;
-                edited => { root.volumes-changed(); }
-            }
-            AudioRow {
-                name: "Mic";
-                level: root.mic-level;
-                volume <=> root.mic-volume;
-                muted <=> root.mic-muted;
-                edited => { root.volumes-changed(); }
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+
+        // Preview memenuhi sisa tinggi jendela.
+        Rectangle {
+            vertical-stretch: 1;
+            min-height: 200px;
+            background: black;
+            Image {
+                width: 100%;
+                height: 100%;
+                source: root.preview;
+                image-fit: contain;
             }
         }
-        VerticalLayout {
-            width: 320px;
+
+        // Deretan panel di bawah preview, seperti OBS.
+        HorizontalLayout {
+            height: 260px;
             spacing: 8px;
-            alignment: start;
-            ComboBox {
-                model: root.targets;
-                current-index <=> root.target-index;
-                enabled: !root.locked;
-                selected => { root.source-changed(); }
+
+            Panel {
+                title: "Sources";
+                horizontal-stretch: 1;
+                min-width: 200px;
+                Rectangle {
+                    height: 150px;
+                    StandardListView {
+                        width: 100%;
+                        height: 100%;
+                        model: root.capture-list;
+                        current-item <=> root.capture-index;
+                        current-item-changed(row) => {
+                            root.capture-index = row;
+                            root.source-changed();
+                        }
+                    }
+                    // Pilihan dikunci selama rekam atau siaran.
+                    if root.locked : TouchArea { }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: "Add";
+                        enabled: !root.locked;
+                        clicked => {
+                            root.add-open = true;
+                            root.add-requested();
+                        }
+                    }
+                    Button {
+                        text: "Remove";
+                        enabled: !root.locked && root.capture-index >= 0;
+                        clicked => { root.remove-requested(); }
+                    }
+                }
             }
-            Button {
-                text: "Refresh list";
-                enabled: !root.locked;
-                clicked => { root.refresh(); }
+
+            Panel {
+                title: "Audio Mixer";
+                horizontal-stretch: 2;
+                min-width: 260px;
+                for source[index] in root.sources : AudioRow {
+                    name: source.name;
+                    level: source.level;
+                    volume: source.volume;
+                    muted: source.muted;
+                    edited => { root.source-edited(index, self.volume, self.muted); }
+                }
             }
-            CheckBox {
-                text: "Show preview";
-                checked <=> root.show-preview;
-                enabled: !root.locked;
-                toggled => { root.source-changed(); }
+
+            Panel {
+                title: "Controls";
+                min-width: 230px;
+                max-width: 230px;
+                Button {
+                    text: root.recording ? "Stop" : "Record";
+                    primary: true;
+                    enabled: !root.buffering && !root.busy;
+                    clicked => { root.toggle(); }
+                }
+                Button {
+                    text: root.buffering && root.stream-active ? "Stop stream" : "Go live";
+                    enabled: !root.recording && !root.busy && (!root.buffering || root.stream-active);
+                    clicked => { root.live-toggled(); }
+                }
+                Button {
+                    text: root.buffering && !root.stream-active ? "Stop buffer" : "Start buffer";
+                    enabled: !root.recording && !root.busy && (root.buffering ? !root.stream-active : root.replay-index > 0);
+                    clicked => { root.buffer-toggled(); }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    Button {
+                        text: root.paused ? "Resume" : "Pause";
+                        enabled: (root.recording || root.buffering) && !root.busy && !root.stream-active;
+                        clicked => { root.pause-toggled(); }
+                    }
+                    Button {
+                        text: "Save replay";
+                        enabled: (root.recording || root.buffering) && root.replay-index > 0 && !root.busy;
+                        clicked => { root.replay-requested(); }
+                    }
+                }
+                Button {
+                    text: "Settings";
+                    clicked => { root.settings-open = true; }
+                }
             }
-            SettingsView {
-                locked: root.locked;
-                fps-index <=> root.fps-index;
-                codec-index <=> root.codec-index;
-                size-index <=> root.size-index;
-                quality-index <=> root.quality-index;
-                replay-index <=> root.replay-index;
-                show-cursor <=> root.show-cursor;
-                folder <=> root.folder;
-                stream-enabled <=> root.stream-enabled;
-                stream-url <=> root.stream-url;
-                stream-key <=> root.stream-key;
-                bitrate-index <=> root.bitrate-index;
+        }
+
+        // Bar status di paling bawah.
+        VerticalLayout {
+            Text { text: root.status; wrap: word-wrap; }
+            Text { text: root.notice; wrap: word-wrap; }
+        }
+    }
+
+    // Dialog Settings: lapisan di atas jendela utama.
+    if root.settings-open : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #0009;
+        // Menelan klik supaya tidak tembus ke jendela utama.
+        TouchArea { }
+        Rectangle {
+            width: min(parent.width - 24px, 480px);
+            height: min(parent.height - 24px, 560px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: "Settings";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                SettingsView {
+                    locked: root.locked;
+                    fps-index <=> root.fps-index;
+                    codec-index <=> root.codec-index;
+                    size-index <=> root.size-index;
+                    quality-index <=> root.quality-index;
+                    replay-index <=> root.replay-index;
+                    show-cursor <=> root.show-cursor;
+                    show-preview <=> root.show-preview;
+                    folder <=> root.folder;
+                    stream-enabled <=> root.stream-enabled;
+                    stream-url <=> root.stream-url;
+                    stream-key <=> root.stream-key;
+                    bitrate-index <=> root.bitrate-index;
+                    preview-changed => { root.source-changed(); }
+                }
+                Button {
+                    text: "Close";
+                    clicked => { root.settings-open = false; }
+                }
             }
-            Button {
-                text: root.paused ? "Resume" : "Pause";
-                enabled: (root.recording || root.buffering) && !root.busy && !root.stream-active;
-                clicked => { root.pause-toggled(); }
-            }
-            Button {
-                text: "Save replay";
-                enabled: (root.recording || root.buffering) && root.replay-index > 0 && !root.busy;
-                clicked => { root.replay-requested(); }
-            }
-            Button {
-                text: root.buffering && !root.stream-active ? "Stop buffer" : "Start buffer";
-                enabled: !root.recording && !root.busy && (root.buffering ? !root.stream-active : root.replay-index > 0);
-                clicked => { root.buffer-toggled(); }
-            }
-            Button {
-                text: root.buffering && root.stream-active ? "Stop stream" : "Go live";
-                enabled: !root.recording && !root.busy && (!root.buffering || root.stream-active);
-                clicked => { root.live-toggled(); }
-            }
-            Button {
-                text: root.recording ? "Stop" : "Record";
-                primary: true;
-                enabled: !root.buffering && !root.busy;
-                clicked => { root.toggle(); }
+        }
+    }
+
+    // Dialog Add Source: pilih jenis, lalu layar atau jendelanya.
+    if root.add-open : Rectangle {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        background: #0009;
+        TouchArea { }
+        Rectangle {
+            width: min(parent.width - 24px, 360px);
+            height: min(parent.height - 24px, 320px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            background: Palette.background;
+            border-color: Palette.border;
+            border-width: 1px;
+            border-radius: 6px;
+            VerticalLayout {
+                padding: 12px;
+                spacing: 8px;
+                Text {
+                    text: "Add Source";
+                    font-size: 16px;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                StandardListView {
+                    height: 90px;
+                    model: [{ text: "Display Capture" }, { text: "Window Capture" }];
+                    current-item <=> root.add-kind;
+                    current-item-changed(kind) => { root.add-kind-changed(kind); }
+                }
+                ComboBox {
+                    model: root.targets;
+                    current-index <=> root.target-index;
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Add";
+                        primary: true;
+                        enabled: root.targets.length > 0;
+                        clicked => { root.add-confirmed(); }
+                    }
+                    Button {
+                        text: "Cancel";
+                        clicked => { root.add-open = false; }
+                    }
+                }
             }
         }
     }

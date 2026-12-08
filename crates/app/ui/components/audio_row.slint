@@ -1,35 +1,36 @@
 import { Slider, CheckBox } from "std-widgets.slint";
 
-export component AudioRow inherits HorizontalLayout {
+/// Satu sumber audio: nama, meter, lalu volume dan mute (seperti mixer OBS).
+export component AudioRow inherits VerticalLayout {
     in property <string> name;
     in property <float> level;
     in-out property <float> volume: 1;
     in-out property <bool> muted;
     callback edited();
-    spacing: 8px;
+    spacing: 4px;
 
-    Text { text: root.name; width: 60px; vertical-alignment: center; }
-    VerticalLayout {
-        spacing: 4px;
+    Text { text: root.name; }
+    Rectangle {
+        height: 8px;
+        background: #8884;
+        Rectangle {
+            x: 0;
+            width: parent.width * root.level;
+            background: root.level > 0.9 ? #e33 : root.level > 0.75 ? #ea3 : #3c3;
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
         Slider {
             minimum: 0;
             maximum: 2;
             value <=> root.volume;
             changed => { root.edited(); }
         }
-        Rectangle {
-            height: 6px;
-            background: #8884;
-            Rectangle {
-                x: 0;
-                width: parent.width * root.level;
-                background: #3c3;
-            }
+        CheckBox {
+            text: "Mute";
+            checked <=> root.muted;
+            toggled => { root.edited(); }
         }
-    }
-    CheckBox {
-        text: "Mute";
-        checked <=> root.muted;
-        toggled => { root.edited(); }
     }
 }

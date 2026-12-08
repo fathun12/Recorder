@@ -18,7 +18,7 @@ use recorder_core::{
 };
 use recorder_media::{Result, audio::now_100ns, output::remux};
 
-use crate::{audio, pause::Pause, preview::Live, replay, writer::Writer};
+use crate::{audio, pause::Pause, preview::{Live, Sink}, replay, writer::Writer};
 
 /// Selama jeda, preview tetap diperbarui dengan jarak ini.
 const IDLE: Duration = Duration::from_millis(100);
@@ -30,6 +30,7 @@ pub fn record(
     settings: Settings,
     commands: &Receiver<Command>,
     emit: &impl Fn(Event),
+    sink: &Sink,
 ) -> Result<i64> {
     let missing = recorder_media::missing_encoders()?;
     if !missing.is_empty() {
@@ -39,7 +40,10 @@ pub fn record(
         fs::create_dir_all(folder)?;
     }
 
-    let live = Live::start(target, settings.cursor)?;
+    let mut live = Live::start(target, settings.cursor)?;
+    if settings.preview {
+        live.watch(sink.clone());
+    }
     // Tanpa path (hanya replay buffer) tidak ada file yang ditulis.
     let mkv = path.map(|path| path.with_extension("mkv"));
     let mut writer = Writer::new(mkv.as_deref(), &live.capture.frame, &settings)?;
@@ -63,12 +67,7 @@ pub fn record(
                 Ok(command) => {
                     running = apply(command, &pause, &mut volumes, &mut writer, &settings.folder, emit)
                 }
-                Err(RecvTimeoutError::Timeout) => {
-                    writer.poll_stream(emit);
-                    if settings.preview {
-                        emit(Event::Preview(live.image()?));
-                    }
-                }
+                Err(RecvTimeoutError::Timeout) => writer.poll_stream(emit),
                 Err(RecvTimeoutError::Disconnected) => running = false,
             }
             continue;
@@ -111,9 +110,6 @@ pub fn record(
             writer.poll_stream(emit);
             // Kabar ke UI 10 kali per detik.
             report = pts + fps / 10;
-            if settings.preview {
-                emit(Event::Preview(live.image()?));
-            }
         }
     }
 

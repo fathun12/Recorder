@@ -1,4 +1,5 @@
-use recorder_engine::{Event, StreamState};
+use recorder_engine::{Event, Image, StreamState};
+use slint::Model;
 
 use crate::MainWindow;
 
@@ -17,17 +18,7 @@ pub fn show(window: &MainWindow, event: Event) {
             window.set_paused(paused);
             if paused {
                 window.set_status("Paused".into());
-                window.set_desktop_level(0.0);
-                window.set_mic_level(0.0);
-            }
-        }
-        Event::Preview(image) => {
-            // Preview yang terlambat datang diabaikan kalau sudah dimatikan.
-            if window.get_show_preview() {
-                let mut buffer =
-                    slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(image.width, image.height);
-                buffer.make_mut_bytes().copy_from_slice(&image.rgba);
-                window.set_preview(slint::Image::from_rgba8(buffer));
+                set_levels(window, &[0.0, 0.0]);
             }
         }
         Event::Progress { seconds, levels } => {
@@ -42,8 +33,7 @@ pub fn show(window: &MainWindow, event: Event) {
                 let text = format!("{label} {:02}:{:02}{live}", seconds / 60, seconds % 60);
                 window.set_status(text.into());
             }
-            window.set_desktop_level(meter(levels[0]));
-            window.set_mic_level(meter(levels[1]));
+            set_levels(window, &levels);
         }
         Event::Saved { path, dropped } => {
             idle(window, format!("Saved: {} (dropped {dropped})", path.display()));
@@ -67,6 +57,16 @@ pub fn show(window: &MainWindow, event: Event) {
     }
 }
 
+/// Menampilkan satu gambar preview.
+pub fn preview(window: &MainWindow, image: Image) {
+    // Preview yang terlambat datang diabaikan kalau sudah dimatikan.
+    if window.get_show_preview() {
+        let mut buffer = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(image.width, image.height);
+        buffer.make_mut_bytes().copy_from_slice(&image.rgba);
+        window.set_preview(slint::Image::from_rgba8(buffer));
+    }
+}
+
 fn idle(window: &MainWindow, status: String) {
     window.set_recording(false);
     window.set_buffering(false);
@@ -74,9 +74,19 @@ fn idle(window: &MainWindow, status: String) {
     window.set_stream_active(false);
     window.set_stream_live(false);
     window.set_busy(false);
-    window.set_desktop_level(0.0);
-    window.set_mic_level(0.0);
+    set_levels(window, &[0.0, 0.0]);
     window.set_status(status.into());
+}
+
+/// Mengisi meter tiap baris audio dari puncak sinyal (0 = hening).
+fn set_levels(window: &MainWindow, peaks: &[f32]) {
+    let sources = window.get_sources();
+    for (index, peak) in peaks.iter().enumerate() {
+        if let Some(mut row) = sources.row_data(index) {
+            row.level = meter(*peak);
+            sources.set_row_data(index, row);
+        }
+    }
 }
 
 /// Skala dB -60..0 menjadi 0..1.
