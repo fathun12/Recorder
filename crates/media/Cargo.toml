@@ -4,4 +4,5 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+windows-capture = "2.0"
 ffmpeg-next = { version = "9.0", default-features = false, features = ["codec", "format", "software-resampling"] }
