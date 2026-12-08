@@ -9,6 +9,7 @@ const FPS: [u32; 2] = [60, 30];
 const HEIGHTS: [u32; 3] = [0, 1080, 720];
 const QUALITIES: [u32; 3] = [19, 23, 28];
 const REPLAYS: [u32; 5] = [0, 15, 30, 60, 120];
+const BITRATES: [u32; 4] = [6000, 4500, 3000, 8000];
 
 pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_fps_index(index(&FPS, settings.fps));
@@ -19,6 +20,10 @@ pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_show_cursor(settings.cursor);
     window.set_show_preview(settings.preview);
     window.set_folder(settings.folder.display().to_string().into());
+    window.set_stream_enabled(settings.stream);
+    window.set_stream_url(settings.stream_url.as_str().into());
+    window.set_stream_key(settings.stream_key.as_str().into());
+    window.set_bitrate_index(index(&BITRATES, settings.stream_kbps));
     window.set_desktop_volume(settings.desktop.gain);
     window.set_desktop_muted(settings.desktop.muted);
     window.set_mic_volume(settings.mic.gain);
@@ -35,6 +40,10 @@ pub fn read(window: &MainWindow) -> Settings {
         height: pick(&HEIGHTS, window.get_size_index()),
         cursor: window.get_show_cursor(),
         preview: window.get_show_preview(),
+        stream: window.get_stream_enabled(),
+        stream_url: window.get_stream_url().to_string(),
+        stream_key: window.get_stream_key().to_string(),
+        stream_kbps: pick(&BITRATES, window.get_bitrate_index()),
         desktop: Volume { gain: window.get_desktop_volume(), muted: window.get_desktop_muted() },
         mic: Volume { gain: window.get_mic_volume(), muted: window.get_mic_muted() },
     }

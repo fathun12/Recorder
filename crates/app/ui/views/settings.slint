@@ -13,6 +13,10 @@ export component SettingsView inherits GridLayout {
     in-out property <int> replay-index;
     in-out property <bool> show-cursor;
     in-out property <string> folder;
+    in-out property <bool> stream-enabled;
+    in-out property <string> stream-url;
+    in-out property <string> stream-key;
+    in-out property <int> bitrate-index;
     spacing: 6px;
 
     Row {
@@ -42,5 +46,21 @@ export component SettingsView inherits GridLayout {
     Row {
         Label { text: "Cursor"; }
         CheckBox { text: "Capture cursor"; checked <=> root.show-cursor; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Stream"; }
+        CheckBox { text: "Stream while recording"; checked <=> root.stream-enabled; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Server"; }
+        LineEdit { text <=> root.stream-url; placeholder-text: "rtmp://host/app"; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Key"; }
+        LineEdit { text <=> root.stream-key; input-type: password; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Bitrate"; }
+        ComboBox { model: ["6000 kbps", "4500 kbps", "3000 kbps", "8000 kbps"]; current-index <=> root.bitrate-index; enabled: !root.locked; }
     }
 }

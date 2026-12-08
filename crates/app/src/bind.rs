@@ -35,7 +35,15 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_toggle(move || {
         let Some(window) = weak.upgrade() else { return };
         if !window.get_buffering() {
-            run(&window, &list, &sender, true);
+            run(&window, &list, &sender, Mode::Record);
+        }
+    });
+
+    let (weak, list, sender) = (window.as_weak(), targets.clone(), commands.clone());
+    window.on_live_toggled(move || {
+        let Some(window) = weak.upgrade() else { return };
+        if !window.get_recording() {
+            run(&window, &list, &sender, Mode::Live);
         }
     });
 
@@ -43,7 +51,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     window.on_buffer_toggled(move || {
         let Some(window) = weak.upgrade() else { return };
         if !window.get_recording() {
-            run(&window, &list, &sender, false);
+            run(&window, &list, &sender, Mode::Buffer);
         }
     });
 
@@ -88,20 +96,38 @@ fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
     let _ = commands.send(Command::Preview { target, cursor: window.get_show_cursor() });
 }
 
-/// Memulai atau menghentikan sesi. `file` true = rekam ke file, false = hanya replay buffer.
-fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, file: bool) {
+/// Jenis sesi yang dimulai dari tombol.
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    /// Rekam ke file; ikut siaran kalau opsi stream dicentang.
+    Record,
+    /// Hanya replay buffer, tanpa file dan tanpa siaran.
+    Buffer,
+    /// Siaran langsung tanpa file (plus replay buffer kalau aktif).
+    Live,
+}
+
+/// Memulai atau menghentikan sesi sesuai `mode`.
+fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode: Mode) {
+    let file = mode == Mode::Record;
     let running = if file { window.get_recording() } else { window.get_buffering() };
     let command = if running {
         window.set_status("Saving...".into());
         Command::Stop
     } else {
         let Some(target) = selected(window, targets) else { return };
-        let settings = form::read(window);
-        if !file && settings.replay == 0 {
+        let mut settings = form::read(window);
+        if mode == Mode::Buffer && settings.replay == 0 {
             window.set_status("Choose a replay length first".into());
             return;
         }
         storage::save(&settings);
+        // Yang tersimpan tetap pilihan user; penyesuaian ini hanya untuk sesi ini.
+        match mode {
+            Mode::Record => {}
+            Mode::Buffer => settings.stream = false,
+            Mode::Live => settings.stream = true,
+        }
         let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
         let path = file.then(|| settings.folder.join(format!("recording-{seconds}.mp4")));
         window.set_status("Starting...".into());

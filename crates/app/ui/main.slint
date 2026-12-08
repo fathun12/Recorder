@@ -5,12 +5,14 @@ import { AudioRow } from "components/audio_row.slint";
 export component MainWindow inherits Window {
     title: "Recorder";
     preferred-width: 860px;
-    preferred-height: 600px;
+    preferred-height: 760px;
 
     in property <bool> recording;
     in property <bool> busy;
     in property <bool> paused;
     in property <bool> buffering;
+    in property <bool> stream-active;
+    in property <bool> stream-live;
     in property <string> notice;
     in property <string> status: "Ready";
     in property <float> desktop-level;
@@ -30,7 +32,12 @@ export component MainWindow inherits Window {
     in-out property <int> replay-index;
     in-out property <bool> show-cursor;
     in-out property <string> folder;
+    in-out property <bool> stream-enabled;
+    in-out property <string> stream-url;
+    in-out property <string> stream-key;
+    in-out property <int> bitrate-index;
     callback toggle();
+    callback live-toggled();
     callback volumes-changed();
     callback source-changed();
     callback refresh();
@@ -102,10 +109,14 @@ export component MainWindow inherits Window {
                 replay-index <=> root.replay-index;
                 show-cursor <=> root.show-cursor;
                 folder <=> root.folder;
+                stream-enabled <=> root.stream-enabled;
+                stream-url <=> root.stream-url;
+                stream-key <=> root.stream-key;
+                bitrate-index <=> root.bitrate-index;
             }
             Button {
                 text: root.paused ? "Resume" : "Pause";
-                enabled: (root.recording || root.buffering) && !root.busy;
+                enabled: (root.recording || root.buffering) && !root.busy && !root.stream-active;
                 clicked => { root.pause-toggled(); }
             }
             Button {
@@ -114,9 +125,14 @@ export component MainWindow inherits Window {
                 clicked => { root.replay-requested(); }
             }
             Button {
-                text: root.buffering ? "Stop buffer" : "Start buffer";
-                enabled: !root.recording && !root.busy && root.replay-index > 0;
+                text: root.buffering && !root.stream-active ? "Stop buffer" : "Start buffer";
+                enabled: !root.recording && !root.busy && (root.buffering ? !root.stream-active : root.replay-index > 0);
                 clicked => { root.buffer-toggled(); }
+            }
+            Button {
+                text: root.buffering && root.stream-active ? "Stop stream" : "Go live";
+                enabled: !root.recording && !root.busy && (!root.buffering || root.stream-active);
+                clicked => { root.live-toggled(); }
             }
             Button {
                 text: root.recording ? "Stop" : "Record";

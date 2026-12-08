@@ -1,11 +1,13 @@
-use recorder_engine::Event;
+use recorder_engine::{Event, StreamState};
 
 use crate::MainWindow;
 
 /// Menampilkan kabar engine di UI.
 pub fn show(window: &MainWindow, event: Event) {
     match event {
-        Event::Started { buffer } => {
+        Event::Started { buffer, stream } => {
+            window.set_stream_active(stream);
+            window.set_stream_live(false);
             window.set_recording(!buffer);
             window.set_buffering(buffer);
             window.set_busy(false);
@@ -31,8 +33,13 @@ pub fn show(window: &MainWindow, event: Event) {
         Event::Progress { seconds, levels } => {
             // Saat sedang menyimpan, tulisan status jangan ditimpa.
             if !window.get_busy() {
-                let label = if window.get_buffering() { "Buffering" } else { "Recording" };
-                let text = format!("{label} {:02}:{:02}", seconds / 60, seconds % 60);
+                let label = match (window.get_buffering(), window.get_stream_active()) {
+                    (true, true) => "Streaming",
+                    (true, false) => "Buffering",
+                    _ => "Recording",
+                };
+                let live = if window.get_stream_live() { " (live)" } else { "" };
+                let text = format!("{label} {:02}:{:02}{live}", seconds / 60, seconds % 60);
                 window.set_status(text.into());
             }
             window.set_desktop_level(meter(levels[0]));
@@ -41,9 +48,21 @@ pub fn show(window: &MainWindow, event: Event) {
         Event::Saved { path, dropped } => {
             idle(window, format!("Saved: {} (dropped {dropped})", path.display()));
         }
-        Event::Stopped => idle(window, "Replay buffer stopped".into()),
+        Event::Stopped => idle(window, "Stopped".into()),
         Event::Replay(Ok(path)) => window.set_notice(format!("Replay saved: {}", path.display()).into()),
         Event::Replay(Err(message)) => window.set_notice(format!("Replay failed: {message}").into()),
+        Event::Stream(StreamState::Live) => {
+            window.set_stream_live(true);
+            window.set_notice("Connected to stream server".into());
+        }
+        Event::Stream(StreamState::Reconnecting(attempt)) => {
+            window.set_stream_live(false);
+            window.set_notice(format!("Stream lost, reconnecting (attempt {attempt})").into());
+        }
+        Event::Stream(StreamState::Failed(message)) => {
+            window.set_stream_live(false);
+            window.set_notice(format!("Stream failed: {message}").into());
+        }
         Event::Failed(message) => idle(window, format!("Failed: {message}")),
     }
 }
@@ -52,6 +71,8 @@ fn idle(window: &MainWindow, status: String) {
     window.set_recording(false);
     window.set_buffering(false);
     window.set_paused(false);
+    window.set_stream_active(false);
+    window.set_stream_live(false);
     window.set_busy(false);
     window.set_desktop_level(0.0);
     window.set_mic_level(0.0);

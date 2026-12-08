@@ -2,7 +2,7 @@ mod audio;
 mod video;
 
 pub use audio::AudioEncoder;
-pub use video::VideoEncoder;
+pub use video::{Rate, VideoEncoder};
 
 use ffmpeg_next::{self as ffmpeg, Packet, ffi, packet::Mut};
 

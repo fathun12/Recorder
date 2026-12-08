@@ -3,13 +3,14 @@ mod controller;
 mod pause;
 mod preview;
 mod replay;
+mod stream;
 mod video;
 mod writer;
 
 pub use controller::start;
 pub use recorder_media::capture::targets;
 pub use recorder_core::{
-    command::{Command, Event, Target, TargetInfo},
+    command::{Command, Event, StreamState, Target, TargetInfo},
     mixer::Volume,
     settings::Settings,
 };

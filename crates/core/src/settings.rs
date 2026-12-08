@@ -20,6 +20,13 @@ pub struct Settings {
     pub preview: bool,
     pub desktop: Volume,
     pub mic: Volume,
+    /// Siaran langsung ikut sesi rekam kalau true.
+    pub stream: bool,
+    /// Alamat server tanpa kunci, misalnya rtmp://host/app.
+    pub stream_url: String,
+    pub stream_key: String,
+    /// Bitrate siaran dalam kbps.
+    pub stream_kbps: u32,
 }
 
 impl Default for Settings {
@@ -35,6 +42,10 @@ impl Default for Settings {
             preview: true,
             desktop: Volume::default(),
             mic: Volume::default(),
+            stream: false,
+            stream_url: String::new(),
+            stream_key: String::new(),
+            stream_kbps: 6000,
         }
     }
 }
@@ -47,6 +58,19 @@ impl Settings {
         }
         ((width * self.height / height) & !1, self.height & !1)
     }
+
+    /// Alamat lengkap siaran (server + kunci). None kalau siaran mati.
+    pub fn stream_address(&self) -> Result<Option<String>, String> {
+        if !self.stream {
+            return Ok(None);
+        }
+        let url = self.stream_url.trim().trim_end_matches('/');
+        if !(url.starts_with("rtmp://") || url.starts_with("rtmps://")) {
+            return Err("Stream URL must start with rtmp:// or rtmps://".into());
+        }
+        let key = self.stream_key.trim();
+        Ok(Some(if key.is_empty() { url.to_string() } else { format!("{url}/{key}") }))
+    }
 }
 
 #[cfg(test)]
@@ -58,5 +82,20 @@ mod tests {
         let settings = Settings { height: 720, ..Default::default() };
         assert_eq!(settings.output_size(1920, 1080), (1280, 720));
         assert_eq!(settings.output_size(800, 601), (800, 600));
+    }
+
+    #[test]
+    fn builds_stream_address() {
+        let mut settings = Settings {
+            stream: true,
+            stream_url: "rtmp://host/app/".into(),
+            stream_key: " key ".into(),
+            ..Default::default()
+        };
+        assert_eq!(settings.stream_address(), Ok(Some("rtmp://host/app/key".to_string())));
+        settings.stream_url = "host".into();
+        assert!(settings.stream_address().is_err());
+        settings.stream = false;
+        assert_eq!(settings.stream_address(), Ok(None));
     }
 }

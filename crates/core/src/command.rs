@@ -31,14 +31,24 @@ pub enum Command {
     SetVolume(usize, Volume),
 }
 
+/// Keadaan siaran langsung.
+pub enum StreamState {
+    Live,
+    /// Koneksi putus; sedang mencoba menyambung lagi (nomor percobaan).
+    Reconnecting(u32),
+    /// Siaran gagal dan sudah menyerah; rekaman file tetap jalan.
+    Failed(String),
+}
+
 /// Kabar dari engine ke UI.
 pub enum Event {
-    Started { buffer: bool },
+    Started { buffer: bool, stream: bool },
     Paused(bool),
     Preview(Image),
     Progress { seconds: i64, levels: [f32; 2] },
     Saved { path: PathBuf, dropped: i64 },
     Stopped,
     Replay(Result<PathBuf, String>),
+    Stream(StreamState),
     Failed(String),
 }

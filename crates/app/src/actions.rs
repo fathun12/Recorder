@@ -10,7 +10,8 @@ pub fn toggle_record(window: &MainWindow) {
 }
 
 pub fn toggle_pause(window: &MainWindow) {
-    if (window.get_recording() || window.get_buffering()) && !window.get_busy() {
+    // Selama siaran, jeda tidak didukung: platform bisa memutus koneksi yang diam.
+    if (window.get_recording() || window.get_buffering()) && !window.get_busy() && !window.get_stream_active() {
         window.invoke_pause_toggled();
     }
 }

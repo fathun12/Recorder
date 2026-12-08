@@ -23,17 +23,29 @@ struct D3d11Frames {
     misc_flags: u32,
 }
 
+/// Cara encoder mengatur bitrate.
+#[derive(Clone, Copy)]
+pub enum Rate {
+    /// Kualitas tetap (CQ); ukuran file mengikuti isi layar.
+    Quality(u32),
+    /// Bitrate tetap dalam kbps, untuk siaran langsung.
+    Constant(u32),
+}
+
 pub struct VideoEncoder {
     pub(crate) context: *mut ffi::AVCodecContext,
     converter: Nv12Converter,
 }
 
 impl VideoEncoder {
-    pub fn new(source: &LatestFrame, settings: &Settings) -> Result<Self> {
+    pub fn new(source: &LatestFrame, settings: &Settings, rate: Rate) -> Result<Self> {
         let (width, height) = settings.output_size(source.width, source.height);
         let fps = settings.fps as i32;
         let name = if settings.hevc { c"hevc_nvenc" } else { c"h264_nvenc" };
-        let quality = CString::new(settings.quality.to_string())?;
+        let quality = match rate {
+            Rate::Quality(cq) => CString::new(cq.to_string())?,
+            Rate::Constant(_) => CString::default(),
+        };
         let converter = Nv12Converter::new(source, width, height)?;
         // Aman: semua pointer FFmpeg diperiksa sebelum dipakai; context dibebaskan di Drop.
         unsafe {
@@ -51,6 +63,14 @@ impl VideoEncoder {
             (*context).framerate = ffi::AVRational { num: fps, den: 1 };
             (*context).gop_size = fps * 2;
             (*context).bit_rate = 0;
+            // CBR: bitrate, batas, dan buffer sama (1 detik). Tanpa B-frame agar DTS = PTS.
+            if let Rate::Constant(kbps) = rate {
+                let bits = i64::from(kbps) * 1000;
+                (*context).bit_rate = bits;
+                (*context).rc_max_rate = bits;
+                (*context).rc_buffer_size = bits as i32;
+                (*context).max_b_frames = 0;
+            }
             (*context).flags |= ffi::AV_CODEC_FLAG_GLOBAL_HEADER as i32;
             (*context).colorspace = ffi::AVColorSpace::AVCOL_SPC_BT709;
             (*context).color_primaries = ffi::AVColorPrimaries::AVCOL_PRI_BT709;
@@ -59,7 +79,11 @@ impl VideoEncoder {
             (*context).chroma_sample_location = ffi::AVChromaLocation::AVCHROMA_LOC_LEFT;
             (*context).hw_frames_ctx = frame_pool(source, width, height)?;
 
-            for (key, value) in [(c"preset", c"p5"), (c"tune", c"hq"), (c"rc", c"vbr"), (c"cq", quality.as_c_str())] {
+            let mode = match rate {
+                Rate::Quality(_) => [(c"rc", c"vbr"), (c"cq", quality.as_c_str())],
+                Rate::Constant(_) => [(c"rc", c"cbr"), (c"strict_gop", c"1")],
+            };
+            for (key, value) in [(c"preset", c"p5"), (c"tune", c"hq")].into_iter().chain(mode) {
                 check(ffi::av_opt_set((*context).priv_data, key.as_ptr(), value.as_ptr(), 0))?;
             }
             check(ffi::avcodec_open2(context, codec, ptr::null_mut()))?;
