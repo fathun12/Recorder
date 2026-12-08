@@ -88,7 +88,7 @@ impl Writer {
             video,
             broadcast,
             audio,
-            mixer: Mixer::new([settings.desktop, settings.mic]),
+            mixer: Mixer::new(&[settings.desktop, settings.mic]),
             sink: Sink { file, replay, stream },
             fps: settings.fps as i64,
         })

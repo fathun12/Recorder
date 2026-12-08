@@ -48,17 +48,18 @@ pub fn record(
     let mkv = path.map(|path| path.with_extension("mkv"));
     let mut writer = Writer::new(mkv.as_deref(), &live.capture.frame, &settings)?;
     let fps = settings.fps as i64;
-    let mut volumes = [settings.desktop, settings.mic];
+    let mut volumes = vec![settings.desktop, settings.mic];
 
     // Dua jam diambil bersamaan agar video dan audio berawal di titik yang sama.
     let start = Instant::now();
     let end = Arc::new(AtomicI64::new(i64::MAX));
     let pause = Arc::new(Pause::default());
-    let (chunks, audio_threads) = audio::spawn(now_100ns()?, end.clone(), pause.clone());
+    let (chunks, audio_threads) =
+        audio::spawn(&audio::SOURCES, now_100ns()?, end.clone(), pause.clone());
     emit(Event::Started { buffer: path.is_none(), stream: settings.stream });
 
     let (mut pts, mut encoded, mut report) = (0, 0, 0);
-    let mut levels = [0.0f32; 2];
+    let mut levels = vec![0.0f32; audio::SOURCES.len()];
     let mut running = true;
     while running {
         if pause.is_paused() {
@@ -106,7 +107,8 @@ pub fn record(
         let active = start.elapsed().saturating_sub(pause.offset());
         pts = (pts + 1).max((active.as_secs_f64() * fps as f64) as i64);
         if pts >= report {
-            emit(Event::Progress { seconds: pts / fps, levels: std::mem::take(&mut levels) });
+            emit(Event::Progress { seconds: pts / fps, levels: levels.clone() });
+            levels.fill(0.0);
             writer.poll_stream(emit);
             // Kabar ke UI 10 kali per detik.
             report = pts + fps / 10;
@@ -137,7 +139,7 @@ pub fn record(
 fn apply(
     command: Command,
     pause: &Pause,
-    volumes: &mut [Volume; 2],
+    volumes: &mut [Volume],
     writer: &mut Writer,
     folder: &Path,
     emit: &impl Fn(Event),

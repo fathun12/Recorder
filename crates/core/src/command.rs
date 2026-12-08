@@ -44,7 +44,7 @@ pub enum StreamState {
 pub enum Event {
     Started { buffer: bool, stream: bool },
     Paused(bool),
-    Progress { seconds: i64, levels: [f32; 2] },
+    Progress { seconds: i64, levels: Vec<f32> },
     Saved { path: PathBuf, dropped: i64 },
     Stopped,
     Replay(Result<PathBuf, String>),

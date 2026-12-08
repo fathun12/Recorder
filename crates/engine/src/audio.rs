@@ -19,26 +19,36 @@ use crate::pause::Pause;
 /// Batas ketertinggalan sebelum hening diisi sendiri (200 ms).
 const LAG: i64 = SAMPLE_RATE as i64 / 5;
 
-/// Indeks sumber (0 desktop, 1 mic) dan sampelnya.
+/// Sumber yang direkam. Urutan = nomor sumber di mixer dan baris di UI.
+pub const SOURCES: [Source; 2] = [Source::Desktop, Source::Microphone];
+
+/// Nomor sumber dan sampelnya.
 pub type Chunk = (usize, Vec<f32>);
 
 /// Merekam sejak `start` sampai frame `end`. Channel tertutup saat semua sumber selesai.
 pub fn spawn(
+    sources: &[Source],
     start: i64,
     end: Arc<AtomicI64>,
     pause: Arc<Pause>,
-) -> (Receiver<Chunk>, [JoinHandle<Result<()>>; 2]) {
+) -> (Receiver<Chunk>, Vec<JoinHandle<Result<()>>>) {
     let (sender, receiver) = sync_channel(256);
-    let threads = [Source::Desktop, Source::Microphone].map(|source| {
-        let sender = sender.clone();
-        let end = end.clone();
-        let pause = pause.clone();
-        thread::spawn(move || run(source, start, &end, &pause, sender))
-    });
+    let threads = sources
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(index, source)| {
+            let sender = sender.clone();
+            let end = end.clone();
+            let pause = pause.clone();
+            thread::spawn(move || run(index, source, start, &end, &pause, sender))
+        })
+        .collect();
     (receiver, threads)
 }
 
 fn run(
+    index: usize,
     source: Source,
     start: i64,
     end: &AtomicI64,
@@ -74,7 +84,7 @@ fn run(
             chunks.push(timeline.pad_to(now - LAG / 2));
         }
         for chunk in chunks.into_iter().filter(|chunk| !chunk.is_empty()) {
-            if sender.send((source as usize, chunk)).is_err() {
+            if sender.send((index, chunk)).is_err() {
                 return Ok(());
             }
         }
