@@ -2,6 +2,7 @@ mod audio;
 mod controller;
 mod pause;
 mod preview;
+mod replay;
 mod video;
 mod writer;
 

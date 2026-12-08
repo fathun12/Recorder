@@ -9,7 +9,7 @@ pub fn targets() -> Vec<TargetInfo> {
 
     let screens = monitors.iter().enumerate().map(|(index, monitor)| TargetInfo {
         target: Target::Monitor(monitor.as_raw_hmonitor() as usize),
-        name: format!("Layar {}: {}", index + 1, monitor.name().unwrap_or_default()),
+        name: format!("Screen {}: {}", index + 1, monitor.name().unwrap_or_default()),
     });
     let windows = Window::enumerate().unwrap_or_default().into_iter().filter_map(|window| {
         let title = window.title().ok().filter(|title| !title.is_empty())?;

@@ -5,14 +5,16 @@ use crate::MainWindow;
 /// Menampilkan kabar engine di UI.
 pub fn show(window: &MainWindow, event: Event) {
     match event {
-        Event::Started => {
-            window.set_recording(true);
+        Event::Started { buffer } => {
+            window.set_recording(!buffer);
+            window.set_buffering(buffer);
             window.set_busy(false);
+            window.set_notice("".into());
         }
         Event::Paused(paused) => {
             window.set_paused(paused);
             if paused {
-                window.set_status("Jeda".into());
+                window.set_status("Paused".into());
                 window.set_desktop_level(0.0);
                 window.set_mic_level(0.0);
             }
@@ -29,21 +31,26 @@ pub fn show(window: &MainWindow, event: Event) {
         Event::Progress { seconds, levels } => {
             // Saat sedang menyimpan, tulisan status jangan ditimpa.
             if !window.get_busy() {
-                let text = format!("Merekam {:02}:{:02}", seconds / 60, seconds % 60);
+                let label = if window.get_buffering() { "Buffering" } else { "Recording" };
+                let text = format!("{label} {:02}:{:02}", seconds / 60, seconds % 60);
                 window.set_status(text.into());
             }
             window.set_desktop_level(meter(levels[0]));
             window.set_mic_level(meter(levels[1]));
         }
         Event::Saved { path, dropped } => {
-            idle(window, format!("Tersimpan: {} (drop {dropped})", path.display()));
+            idle(window, format!("Saved: {} (dropped {dropped})", path.display()));
         }
-        Event::Failed(message) => idle(window, format!("Gagal: {message}")),
+        Event::Stopped => idle(window, "Replay buffer stopped".into()),
+        Event::Replay(Ok(path)) => window.set_notice(format!("Replay saved: {}", path.display()).into()),
+        Event::Replay(Err(message)) => window.set_notice(format!("Replay failed: {message}").into()),
+        Event::Failed(message) => idle(window, format!("Failed: {message}")),
     }
 }
 
 fn idle(window: &MainWindow, status: String) {
     window.set_recording(false);
+    window.set_buffering(false);
     window.set_paused(false);
     window.set_busy(false);
     window.set_desktop_level(0.0);

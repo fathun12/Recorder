@@ -134,7 +134,7 @@ impl ScreenCapture {
         };
         let frame = receiver
             .recv_timeout(Duration::from_secs(5))
-            .map_err(|_| "tidak ada gambar (jendela sedang diminimize?)")?;
+            .map_err(|_| "no frames received (is the window minimized?)")?;
         Ok(Self { control: Some(control), frame })
     }
 }

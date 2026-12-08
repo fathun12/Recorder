@@ -16,12 +16,12 @@ pub fn load() -> Settings {
 
 pub fn save(settings: &Settings) {
     if let Err(error) = write(settings) {
-        eprintln!("Settings tidak tersimpan: {error}");
+        eprintln!("Settings not saved: {error}");
     }
 }
 
 fn write(settings: &Settings) -> Result<(), Box<dyn Error>> {
-    let file = file().ok_or("APPDATA tidak ada")?;
+    let file = file().ok_or("APPDATA is not set")?;
     if let Some(folder) = file.parent() {
         fs::create_dir_all(folder)?;
     }

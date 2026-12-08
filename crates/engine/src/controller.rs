@@ -35,13 +35,16 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event)) {
             }
             Ok(Command::Start { path, settings, target }) => {
                 drop(live.take());
-                match video::record(&path, target, settings, commands, emit) {
-                    Ok(dropped) => emit(Event::Saved { path, dropped }),
+                match video::record(path.as_deref(), target, settings, commands, emit) {
+                    Ok(dropped) => emit(match path {
+                        Some(path) => Event::Saved { path, dropped },
+                        None => Event::Stopped,
+                    }),
                     Err(error) => emit(Event::Failed(error.to_string())),
                 }
                 live = open(watched, emit);
             }
-            Ok(Command::Stop | Command::Pause(_) | Command::SetVolume(..)) => {}
+            Ok(Command::Stop | Command::Pause(_) | Command::SaveReplay | Command::SetVolume(..)) => {}
             Err(RecvTimeoutError::Timeout) => match live.as_ref().map(Live::image) {
                 Some(Ok(image)) => emit(Event::Preview(image)),
                 Some(Err(error)) => {

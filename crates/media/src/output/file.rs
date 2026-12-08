@@ -40,7 +40,7 @@ impl FileWriter {
 
     pub fn write(&mut self, track: Track, mut packet: Packet) -> Result<()> {
         let index = track as usize;
-        let target = self.output.stream(index).ok_or("stream tidak ada")?.time_base();
+        let target = self.output.stream(index).ok_or("stream not found")?.time_base();
         packet.set_stream(index);
         packet.rescale_ts(self.source_bases[index], target);
         packet.write_interleaved(&mut self.output)?;

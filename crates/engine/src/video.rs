@@ -18,14 +18,14 @@ use recorder_core::{
 };
 use recorder_media::{Result, audio::now_100ns, output::remux};
 
-use crate::{audio, pause::Pause, preview::Live, writer::Writer};
+use crate::{audio, pause::Pause, preview::Live, replay, writer::Writer};
 
 /// Selama jeda, preview tetap diperbarui dengan jarak ini.
 const IDLE: Duration = Duration::from_millis(100);
 
 /// Merekam sampai diperintah berhenti. Mengembalikan jumlah frame yang terlewat.
 pub fn record(
-    path: &Path,
+    path: Option<&Path>,
     target: Target,
     settings: Settings,
     commands: &Receiver<Command>,
@@ -33,15 +33,16 @@ pub fn record(
 ) -> Result<i64> {
     let missing = recorder_media::missing_encoders()?;
     if !missing.is_empty() {
-        return Err(format!("Encoder tidak ada: {missing:?}").into());
+        return Err(format!("Missing encoders: {missing:?}").into());
     }
-    if let Some(folder) = path.parent() {
+    if let Some(folder) = path.and_then(Path::parent) {
         fs::create_dir_all(folder)?;
     }
 
     let live = Live::start(target, settings.cursor)?;
-    let mkv = path.with_extension("mkv");
-    let mut writer = Writer::new(&mkv, &live.capture.frame, &settings)?;
+    // Tanpa path (hanya replay buffer) tidak ada file yang ditulis.
+    let mkv = path.map(|path| path.with_extension("mkv"));
+    let mut writer = Writer::new(mkv.as_deref(), &live.capture.frame, &settings)?;
     let fps = settings.fps as i64;
     let mut volumes = [settings.desktop, settings.mic];
 
@@ -50,7 +51,7 @@ pub fn record(
     let end = Arc::new(AtomicI64::new(i64::MAX));
     let pause = Arc::new(Pause::default());
     let (chunks, audio_threads) = audio::spawn(now_100ns()?, end.clone(), pause.clone());
-    emit(Event::Started);
+    emit(Event::Started { buffer: path.is_none() });
 
     let (mut pts, mut encoded, mut report) = (0, 0, 0);
     let mut levels = [0.0f32; 2];
@@ -59,7 +60,9 @@ pub fn record(
         if pause.is_paused() {
             // Tidak ada frame atau audio yang masuk; thread tidur sampai ada perintah.
             match commands.recv_timeout(IDLE) {
-                Ok(command) => running = apply(command, &pause, &mut volumes, &mut writer, emit),
+                Ok(command) => {
+                    running = apply(command, &pause, &mut volumes, &mut writer, &settings.folder, emit)
+                }
                 Err(RecvTimeoutError::Timeout) => {
                     if settings.preview {
                         emit(Event::Preview(live.image()?));
@@ -75,7 +78,7 @@ pub fn record(
         loop {
             match commands.try_recv() {
                 Ok(command) => {
-                    if !apply(command, &pause, &mut volumes, &mut writer, emit) {
+                    if !apply(command, &pause, &mut volumes, &mut writer, &settings.folder, emit) {
                         running = false;
                         break;
                     }
@@ -120,13 +123,15 @@ pub fn record(
         writer.audio(source, &chunk)?;
     }
     for thread in audio_threads {
-        thread.join().map_err(|_| "thread audio berhenti paksa")??;
+        thread.join().map_err(|_| "audio thread panicked")??;
     }
 
     writer.finish()?;
     drop(live);
-    remux(&mkv, path)?;
-    fs::remove_file(&mkv)?;
+    if let (Some(mkv), Some(path)) = (mkv, path) {
+        remux(&mkv, path)?;
+        fs::remove_file(&mkv)?;
+    }
     Ok(pts - encoded)
 }
 
@@ -136,6 +141,7 @@ fn apply(
     pause: &Pause,
     volumes: &mut [Volume; 2],
     writer: &mut Writer,
+    folder: &Path,
     emit: &impl Fn(Event),
 ) -> bool {
     match command {
@@ -151,6 +157,7 @@ fn apply(
             pause.end();
             emit(Event::Paused(false));
         }
+        Command::SaveReplay => replay::save(writer, folder, emit),
         Command::Stop => return false,
         Command::Start { .. } | Command::Preview { .. } => {}
     }

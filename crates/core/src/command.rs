@@ -23,18 +23,22 @@ pub struct Image {
 /// Perintah dari UI ke engine.
 pub enum Command {
     Preview { target: Option<Target>, cursor: bool },
-    Start { path: PathBuf, settings: Settings, target: Target },
+    /// `path` kosong berarti hanya replay buffer, tanpa file.
+    Start { path: Option<PathBuf>, settings: Settings, target: Target },
     Stop,
     Pause(bool),
+    SaveReplay,
     SetVolume(usize, Volume),
 }
 
 /// Kabar dari engine ke UI.
 pub enum Event {
-    Started,
+    Started { buffer: bool },
     Paused(bool),
     Preview(Image),
     Progress { seconds: i64, levels: [f32; 2] },
     Saved { path: PathBuf, dropped: i64 },
+    Stopped,
+    Replay(Result<PathBuf, String>),
     Failed(String),
 }

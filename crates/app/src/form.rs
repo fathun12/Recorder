@@ -8,12 +8,14 @@ use crate::MainWindow;
 const FPS: [u32; 2] = [60, 30];
 const HEIGHTS: [u32; 3] = [0, 1080, 720];
 const QUALITIES: [u32; 3] = [19, 23, 28];
+const REPLAYS: [u32; 5] = [0, 15, 30, 60, 120];
 
 pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_fps_index(index(&FPS, settings.fps));
     window.set_codec_index(settings.hevc as i32);
     window.set_size_index(index(&HEIGHTS, settings.height));
     window.set_quality_index(index(&QUALITIES, settings.quality));
+    window.set_replay_index(index(&REPLAYS, settings.replay));
     window.set_show_cursor(settings.cursor);
     window.set_show_preview(settings.preview);
     window.set_folder(settings.folder.display().to_string().into());
@@ -29,6 +31,7 @@ pub fn read(window: &MainWindow) -> Settings {
         fps: pick(&FPS, window.get_fps_index()),
         hevc: window.get_codec_index() == 1,
         quality: pick(&QUALITIES, window.get_quality_index()),
+        replay: pick(&REPLAYS, window.get_replay_index()),
         height: pick(&HEIGHTS, window.get_size_index()),
         cursor: window.get_show_cursor(),
         preview: window.get_show_preview(),

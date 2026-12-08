@@ -1,7 +1,7 @@
 use recorder_core::command::{Image, Target};
 use recorder_media::{Result, capture::ScreenCapture, gpu::Readback};
 
-const WIDTH: u32 = 480;
+const WIDTH: u32 = 640;
 
 /// Capture yang sedang berjalan beserta pembaca preview-nya.
 pub struct Live {

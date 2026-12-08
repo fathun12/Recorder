@@ -15,6 +15,8 @@ pub struct Settings {
     /// Tinggi output; 0 berarti resolusi asli.
     pub height: u32,
     pub cursor: bool,
+    /// Lama replay buffer dalam detik; 0 berarti mati.
+    pub replay: u32,
     pub preview: bool,
     pub desktop: Volume,
     pub mic: Volume,
@@ -29,6 +31,7 @@ impl Default for Settings {
             quality: 19,
             height: 0,
             cursor: true,
+            replay: 0,
             preview: true,
             desktop: Volume::default(),
             mic: Volume::default(),

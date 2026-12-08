@@ -41,7 +41,7 @@ impl VideoEncoder {
             let encoder = Self { context: ffi::avcodec_alloc_context3(codec), converter };
             let context = encoder.context;
             if codec.is_null() || context.is_null() {
-                return Err("encoder NVENC tidak tersedia".into());
+                return Err("NVENC encoder not available".into());
             }
 
             (*context).width = width as i32;
@@ -78,7 +78,7 @@ impl VideoEncoder {
             let sent = (|| {
                 check(ffi::av_hwframe_get_buffer((*self.context).hw_frames_ctx, frame, 0))?;
                 let raw: *mut c_void = (*frame).data[0].cast();
-                let target = ID3D11Texture2D::from_raw_borrowed(&raw).ok_or("texture kosong")?;
+                let target = ID3D11Texture2D::from_raw_borrowed(&raw).ok_or("empty texture")?;
                 self.converter.convert(target)?;
                 (*frame).pts = pts;
                 check(ffi::avcodec_send_frame(self.context, frame))
@@ -113,7 +113,7 @@ fn frame_pool(source: &LatestFrame, width: u32, height: u32) -> Result<*mut ffi:
     unsafe {
         let mut device = ffi::av_hwdevice_ctx_alloc(ffi::AVHWDeviceType::AV_HWDEVICE_TYPE_D3D11VA);
         if device.is_null() {
-            return Err("gagal membuat device FFmpeg".into());
+            return Err("failed to create FFmpeg device".into());
         }
         let info = (*device).data as *mut ffi::AVHWDeviceContext;
         (*((*info).hwctx as *mut D3d11Device)).device = source.device.clone().into_raw();
@@ -123,7 +123,7 @@ fn frame_pool(source: &LatestFrame, width: u32, height: u32) -> Result<*mut ffi:
         ffi::av_buffer_unref(&mut device);
         let mut frames = frames?;
         if frames.is_null() {
-            return Err("gagal membuat pool frame".into());
+            return Err("failed to create frame pool".into());
         }
 
         let info = (*frames).data as *mut ffi::AVHWFramesContext;

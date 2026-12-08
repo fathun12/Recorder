@@ -1,7 +1,12 @@
+mod actions;
 mod bind;
 mod form;
+mod hotkeys;
 mod present;
 mod storage;
+mod tray;
+
+use slint::ComponentHandle;
 
 slint::include_modules!();
 
@@ -14,12 +19,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let _ = weak.upgrade_in_event_loop(move |window| present::show(&window, event));
     });
     bind::connect(&window, commands.clone());
-    window.run()?;
+
+    // Dibuat di thread UI karena butuh event loop Win32. Gagal tidak menghentikan aplikasi
+    // (misalnya F9 sudah dipakai program lain); variabelnya harus hidup sampai akhir.
+    let _hotkeys = hotkeys::register(&window)
+        .map_err(|error| eprintln!("Hotkeys unavailable: {error}"))
+        .ok();
+    let _tray = tray::create(&window)
+        .map_err(|error| eprintln!("Tray unavailable: {error}"))
+        .ok();
+
+    // Menutup jendela hanya menyembunyikannya; keluar lewat menu tray.
+    // Tanpa tray, jendela yang tertutup tidak bisa dibuka lagi, jadi loop berhenti.
+    window.show()?;
+    if _tray.is_some() {
+        slint::run_event_loop_until_quit()?;
+    } else {
+        slint::run_event_loop()?;
+    }
     storage::save(&form::read(&window));
 
     // Semua pengirim dilepas agar rekaman yang masih jalan ditutup dengan benar.
     drop(window);
     drop(commands);
-    engine.join().map_err(|_| "thread engine berhenti paksa")?;
+    engine.join().map_err(|_| "engine thread panicked")?;
     Ok(())
 }

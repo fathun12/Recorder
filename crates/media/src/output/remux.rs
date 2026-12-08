@@ -56,7 +56,7 @@ pub fn remux(source: &Path, target: &Path) -> Result<()> {
 /// Memberi DTS mundur satu frame per paket, berakhir tepat sebelum `next`.
 fn fill_dts(input: &context::Input, mut packets: Vec<Packet>, next: i64) -> Result<Vec<Packet>> {
     if let Some(first) = packets.first() {
-        let stream = input.stream(first.stream()).ok_or("stream tidak ada")?;
+        let stream = input.stream(first.stream()).ok_or("stream not found")?;
         let step = 1i64.rescale(stream.rate().invert(), stream.time_base()).max(1);
         for (back, packet) in packets.iter_mut().rev().enumerate() {
             packet.set_dts(Some(next - (back as i64 + 1) * step));
@@ -67,8 +67,8 @@ fn fill_dts(input: &context::Input, mut packets: Vec<Packet>, next: i64) -> Resu
 
 fn write(input: &context::Input, output: &mut context::Output, mut packet: Packet) -> Result<()> {
     let index = packet.stream();
-    let from = input.stream(index).ok_or("stream tidak ada")?.time_base();
-    let to = output.stream(index).ok_or("stream tidak ada")?.time_base();
+    let from = input.stream(index).ok_or("stream not found")?.time_base();
+    let to = output.stream(index).ok_or("stream not found")?.time_base();
     packet.rescale_ts(from, to);
     packet.set_position(-1);
     packet.write_interleaved(output)?;

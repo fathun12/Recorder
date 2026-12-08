@@ -47,7 +47,7 @@ fn run(
 ) -> Result<()> {
     // Perangkat yang gagal dibuka diisi hening agar rekaman tetap jalan.
     let mut input = AudioInput::start(source)
-        .map_err(|error| eprintln!("{source:?} tidak bisa dibuka: {error}"))
+        .map_err(|error| eprintln!("{source:?} could not be opened: {error}"))
         .ok();
     let mut timeline = AudioTimeline::new(i64::MAX);
     // Waktu jeda dikurangkan agar audio menyambung tepat di titik video berhenti.

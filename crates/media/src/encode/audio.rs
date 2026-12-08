@@ -25,7 +25,7 @@ impl AudioEncoder {
             };
             let context = encoder.context;
             if codec.is_null() || context.is_null() {
-                return Err("encoder aac tidak tersedia".into());
+                return Err("AAC encoder not available".into());
             }
             (*context).sample_fmt = FORMAT;
             (*context).sample_rate = SAMPLE_RATE as i32;
@@ -70,7 +70,7 @@ impl AudioEncoder {
         unsafe {
             let mut frame = ffi::av_frame_alloc();
             if frame.is_null() {
-                return Err("gagal membuat frame audio".into());
+                return Err("failed to create audio frame".into());
             }
             let sent = (|| {
                 (*frame).format = FORMAT as i32;
