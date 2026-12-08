@@ -1,4 +1,9 @@
-use std::{ffi::c_void, ptr};
+use std::{
+    ffi::{CString, c_void},
+    ptr,
+};
+
+use recorder_core::settings::Settings;
 
 use ffmpeg_next::{Packet, ffi};
 use windows::{Win32::Graphics::Direct3D11::*, core::Interface};
@@ -24,17 +29,19 @@ pub struct VideoEncoder {
 }
 
 impl VideoEncoder {
-    pub fn new(source: &LatestFrame, fps: i32) -> Result<Self> {
-        // NV12 butuh ukuran genap.
-        let (width, height) = (source.width & !1, source.height & !1);
+    pub fn new(source: &LatestFrame, settings: &Settings) -> Result<Self> {
+        let (width, height) = settings.output_size(source.width, source.height);
+        let fps = settings.fps as i32;
+        let name = if settings.hevc { c"hevc_nvenc" } else { c"h264_nvenc" };
+        let quality = CString::new(settings.quality.to_string())?;
         let converter = Nv12Converter::new(source, width, height)?;
         // Aman: semua pointer FFmpeg diperiksa sebelum dipakai; context dibebaskan di Drop.
         unsafe {
-            let codec = ffi::avcodec_find_encoder_by_name(c"h264_nvenc".as_ptr());
+            let codec = ffi::avcodec_find_encoder_by_name(name.as_ptr());
             let encoder = Self { context: ffi::avcodec_alloc_context3(codec), converter };
             let context = encoder.context;
             if codec.is_null() || context.is_null() {
-                return Err("h264_nvenc tidak tersedia".into());
+                return Err("encoder NVENC tidak tersedia".into());
             }
 
             (*context).width = width as i32;
@@ -52,7 +59,7 @@ impl VideoEncoder {
             (*context).chroma_sample_location = ffi::AVChromaLocation::AVCHROMA_LOC_LEFT;
             (*context).hw_frames_ctx = frame_pool(source, width, height)?;
 
-            for (key, value) in [(c"preset", c"p5"), (c"tune", c"hq"), (c"rc", c"vbr"), (c"cq", c"19")] {
+            for (key, value) in [(c"preset", c"p5"), (c"tune", c"hq"), (c"rc", c"vbr"), (c"cq", quality.as_c_str())] {
                 check(ffi::av_opt_set((*context).priv_data, key.as_ptr(), value.as_ptr(), 0))?;
             }
             check(ffi::avcodec_open2(context, codec, ptr::null_mut()))?;

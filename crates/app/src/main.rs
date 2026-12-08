@@ -1,10 +1,13 @@
 mod bind;
+mod form;
 mod present;
+mod storage;
 
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let window = MainWindow::new()?;
+    form::fill(&window, &storage::load());
     let weak = window.as_weak();
     let (commands, engine) = recorder_engine::start(move |event| {
         // Event datang dari thread engine; UI hanya boleh disentuh di thread-nya.
@@ -12,6 +15,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     bind::connect(&window, commands.clone());
     window.run()?;
+    storage::save(&form::read(&window));
 
     // Semua pengirim dilepas agar rekaman yang masih jalan ditutup dengan benar.
     drop(window);

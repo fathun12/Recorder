@@ -1,10 +1,10 @@
 use std::path::PathBuf;
 
-use crate::mixer::Volume;
+use crate::{mixer::Volume, settings::Settings};
 
 /// Perintah dari UI ke engine.
 pub enum Command {
-    Start(PathBuf),
+    Start { path: PathBuf, settings: Settings },
     Stop,
     SetVolume(usize, Volume),
 }

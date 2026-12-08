@@ -38,8 +38,15 @@ impl Nv12Converter {
             ViewDimension: D3D11_VPIV_DIMENSION_TEXTURE2D,
             ..Default::default()
         };
-        // Ukuran sama persis (hanya dipotong ke genap) agar tidak ada scaling.
-        let rect = RECT { left: 0, top: 0, right: width as i32, bottom: height as i32 };
+        let rect = |width: u32, height: u32| RECT {
+            left: 0,
+            top: 0,
+            right: width as i32,
+            bottom: height as i32,
+        };
+        // Input hanya dipotong ke ukuran genap; scaling terjadi kalau output lebih kecil.
+        let crop = rect(source.width & !1, source.height & !1);
+        let rect = rect(width, height);
 
         // Aman: semua deskriptor adalah variabel lokal yang valid selama pemanggilan.
         unsafe {
@@ -48,7 +55,7 @@ impl Nv12Converter {
             let mut input = None;
             device.CreateVideoProcessorInputView(&source.texture, &enumerator, &view_desc, Some(&mut input))?;
 
-            context.VideoProcessorSetStreamSourceRect(&processor, 0, true, Some(&rect));
+            context.VideoProcessorSetStreamSourceRect(&processor, 0, true, Some(&crop));
             context.VideoProcessorSetStreamDestRect(&processor, 0, true, Some(&rect));
             context.VideoProcessorSetOutputTargetRect(&processor, true, Some(&rect));
             // Filter otomatis driver dimatikan agar gambar tidak diubah.

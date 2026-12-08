@@ -12,8 +12,11 @@ pub fn remux(source: &Path, target: &Path) -> Result<()> {
     for stream in input.streams() {
         let mut copy = output.add_stream(ffmpeg::encoder::find(ffmpeg::codec::Id::None))?;
         copy.set_parameters(stream.parameters());
-        // Aman: tag codec dikosongkan agar dipilih ulang oleh container tujuan.
-        unsafe { (*copy.parameters().as_mut_ptr()).codec_tag = 0 };
+        // HEVC diberi tag hvc1 agar dikenali lebih banyak pemutar; lainnya dipilih container.
+        let hevc = stream.parameters().id() == ffmpeg::codec::Id::HEVC;
+        let tag = if hevc { u32::from_le_bytes(*b"hvc1") } else { 0 };
+        // Aman: hanya menulis satu field pada parameter stream baru.
+        unsafe { (*copy.parameters().as_mut_ptr()).codec_tag = tag };
     }
     output.write_header()?;
 

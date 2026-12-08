@@ -90,11 +90,11 @@ pub struct ScreenCapture {
 }
 
 impl ScreenCapture {
-    pub fn start() -> crate::Result<Self> {
+    pub fn start(cursor: bool) -> crate::Result<Self> {
         let (ready, receiver) = mpsc::channel();
         let settings = Settings::new(
             Monitor::primary()?,
-            CursorCaptureSettings::WithCursor,
+            if cursor { CursorCaptureSettings::WithCursor } else { CursorCaptureSettings::WithoutCursor },
             DrawBorderSettings::WithoutBorder,
             SecondaryWindowSettings::Default,
             MinimumUpdateIntervalSettings::Default,

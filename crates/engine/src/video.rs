@@ -13,20 +13,16 @@ use std::{
 use recorder_core::{
     clock::SAMPLE_RATE,
     command::{Command, Event},
-    mixer::Volume,
+    settings::Settings,
 };
 use recorder_media::{Result, audio::now_100ns, capture::ScreenCapture, output::remux};
 
 use crate::{audio, writer::Writer};
 
-const FPS: i64 = 60;
-/// Kabar ke UI 10 kali per detik.
-const REPORT: i64 = FPS / 10;
-
 /// Merekam sampai diperintah berhenti. Mengembalikan jumlah frame yang terlewat.
 pub fn record(
     path: &Path,
-    volumes: &mut [Volume; 2],
+    settings: Settings,
     commands: &Receiver<Command>,
     emit: &impl Fn(Event),
 ) -> Result<i64> {
@@ -38,9 +34,11 @@ pub fn record(
         fs::create_dir_all(folder)?;
     }
 
-    let capture = ScreenCapture::start()?;
+    let capture = ScreenCapture::start(settings.cursor)?;
     let mkv = path.with_extension("mkv");
-    let mut writer = Writer::new(&mkv, &capture.frame, FPS as i32, *volumes)?;
+    let mut writer = Writer::new(&mkv, &capture.frame, &settings)?;
+    let fps = settings.fps as i64;
+    let mut volumes = [settings.desktop, settings.mic];
 
     // Dua jam diambil bersamaan agar video dan audio berawal di titik yang sama.
     let start = Instant::now();
@@ -52,7 +50,7 @@ pub fn record(
     let mut levels = [0.0f32; 2];
     let mut running = true;
     while running {
-        let due = start + Duration::from_secs_f64(pts as f64 / FPS as f64);
+        let due = start + Duration::from_secs_f64(pts as f64 / fps as f64);
         thread::sleep(due.saturating_duration_since(Instant::now()));
         loop {
             match commands.try_recv() {
@@ -60,7 +58,7 @@ pub fn record(
                     volumes[source] = volume;
                     writer.set_volume(source, volume);
                 }
-                Ok(Command::Start(_)) => {}
+                Ok(Command::Start { .. }) => {}
                 Ok(Command::Stop) | Err(TryRecvError::Disconnected) => {
                     running = false;
                     break;
@@ -77,15 +75,16 @@ pub fn record(
             writer.audio(source, &chunk)?;
         }
         // Slot yang terlewat dilompati agar durasi tetap sesuai waktu nyata.
-        pts = (pts + 1).max((start.elapsed().as_secs_f64() * FPS as f64) as i64);
+        pts = (pts + 1).max((start.elapsed().as_secs_f64() * fps as f64) as i64);
         if pts >= report {
-            emit(Event::Progress { seconds: pts / FPS, levels: std::mem::take(&mut levels) });
-            report = pts + REPORT;
+            emit(Event::Progress { seconds: pts / fps, levels: std::mem::take(&mut levels) });
+            // Kabar ke UI 10 kali per detik.
+            report = pts + fps / 10;
         }
     }
 
     // Audio dipotong tepat di akhir video, sisanya ditunggu sampai channel tertutup.
-    end.store(pts * SAMPLE_RATE as i64 / FPS, Ordering::Relaxed);
+    end.store(pts * SAMPLE_RATE as i64 / fps, Ordering::Relaxed);
     for (source, chunk) in chunks.iter() {
         writer.audio(source, &chunk)?;
     }

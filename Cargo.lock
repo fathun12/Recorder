@@ -3602,11 +3602,15 @@ dependencies = [
  "recorder-engine",
  "slint",
  "slint-build",
+ "toml",
 ]
 
 [[package]]
 name = "recorder-core"
 version = "0.1.0"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "recorder-engine"

@@ -1,0 +1,44 @@
+use std::path::PathBuf;
+
+use recorder_engine::{Settings, Volume};
+
+use crate::MainWindow;
+
+// Urutan sama dengan pilihan di views/settings.slint.
+const FPS: [u32; 2] = [60, 30];
+const HEIGHTS: [u32; 3] = [0, 1080, 720];
+const QUALITIES: [u32; 3] = [19, 23, 28];
+
+pub fn fill(window: &MainWindow, settings: &Settings) {
+    window.set_fps_index(index(&FPS, settings.fps));
+    window.set_codec_index(settings.hevc as i32);
+    window.set_size_index(index(&HEIGHTS, settings.height));
+    window.set_quality_index(index(&QUALITIES, settings.quality));
+    window.set_show_cursor(settings.cursor);
+    window.set_folder(settings.folder.display().to_string().into());
+    window.set_desktop_volume(settings.desktop.gain);
+    window.set_desktop_muted(settings.desktop.muted);
+    window.set_mic_volume(settings.mic.gain);
+    window.set_mic_muted(settings.mic.muted);
+}
+
+pub fn read(window: &MainWindow) -> Settings {
+    Settings {
+        folder: PathBuf::from(window.get_folder().as_str()),
+        fps: pick(&FPS, window.get_fps_index()),
+        hevc: window.get_codec_index() == 1,
+        quality: pick(&QUALITIES, window.get_quality_index()),
+        height: pick(&HEIGHTS, window.get_size_index()),
+        cursor: window.get_show_cursor(),
+        desktop: Volume { gain: window.get_desktop_volume(), muted: window.get_desktop_muted() },
+        mic: Volume { gain: window.get_mic_volume(), muted: window.get_mic_muted() },
+    }
+}
+
+fn index(options: &[u32], value: u32) -> i32 {
+    options.iter().position(|option| *option == value).unwrap_or(0) as i32
+}
+
+fn pick(options: &[u32], index: i32) -> u32 {
+    options.get(index as usize).copied().unwrap_or(options[0])
+}

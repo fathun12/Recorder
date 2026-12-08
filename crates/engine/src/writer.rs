@@ -1,6 +1,9 @@
 use std::path::Path;
 
-use recorder_core::mixer::{Mixer, Volume};
+use recorder_core::{
+    mixer::{Mixer, Volume},
+    settings::Settings,
+};
 use recorder_media::{
     Result,
     encode::{AudioEncoder, VideoEncoder},
@@ -17,8 +20,9 @@ pub struct Writer {
 }
 
 impl Writer {
-    pub fn new(path: &Path, frame: &LatestFrame, fps: i32, volumes: [Volume; 2]) -> Result<Self> {
-        let video = VideoEncoder::new(frame, fps)?;
+    pub fn new(path: &Path, frame: &LatestFrame, settings: &Settings) -> Result<Self> {
+        let video = VideoEncoder::new(frame, settings)?;
+        let volumes = [settings.desktop, settings.mic];
         let audio = AudioEncoder::new()?;
         let file = FileWriter::new(path, &video, &audio)?;
         Ok(Self { video, audio, mixer: Mixer::new(volumes), file })

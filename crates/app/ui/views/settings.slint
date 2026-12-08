@@ -1,0 +1,41 @@
+import { ComboBox, CheckBox, LineEdit } from "std-widgets.slint";
+
+component Label inherits Text {
+    vertical-alignment: center;
+}
+
+export component SettingsView inherits GridLayout {
+    in property <bool> locked;
+    in-out property <int> fps-index;
+    in-out property <int> codec-index;
+    in-out property <int> size-index;
+    in-out property <int> quality-index;
+    in-out property <bool> show-cursor;
+    in-out property <string> folder;
+    spacing: 6px;
+
+    Row {
+        Label { text: "FPS"; }
+        ComboBox { model: ["60", "30"]; current-index <=> root.fps-index; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Codec"; }
+        ComboBox { model: ["H.264", "HEVC"]; current-index <=> root.codec-index; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Resolusi"; }
+        ComboBox { model: ["Asli", "1080p", "720p"]; current-index <=> root.size-index; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Kualitas"; }
+        ComboBox { model: ["Tinggi", "Sedang", "Hemat"]; current-index <=> root.quality-index; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Folder"; }
+        LineEdit { text <=> root.folder; enabled: !root.locked; }
+    }
+    Row {
+        Label { text: "Kursor"; }
+        CheckBox { text: "Ikut direkam"; checked <=> root.show-cursor; enabled: !root.locked; }
+    }
+}

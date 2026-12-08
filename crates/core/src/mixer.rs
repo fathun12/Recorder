@@ -1,6 +1,9 @@
 use std::collections::VecDeque;
 
-#[derive(Clone, Copy)]
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Volume {
     pub gain: f32,
     pub muted: bool,
