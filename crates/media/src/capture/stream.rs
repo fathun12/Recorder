@@ -32,7 +32,7 @@ impl Handler {
         unsafe {
             source.GetDesc(&mut desc);
             desc.Usage = D3D11_USAGE_DEFAULT;
-            desc.BindFlags = D3D11_BIND_SHADER_RESOURCE.0 as u32;
+            desc.BindFlags = (D3D11_BIND_SHADER_RESOURCE.0 | D3D11_BIND_RENDER_TARGET.0) as u32;
             desc.CPUAccessFlags = 0;
             desc.MiscFlags = 0;
             self.device.CreateTexture2D(&desc, None, Some(&mut texture))?;

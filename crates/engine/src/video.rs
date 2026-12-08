@@ -30,7 +30,7 @@ pub fn record(path: &Path, seconds: i64) -> Result<()> {
     while pts < seconds * FPS {
         let due = start + Duration::from_secs_f64(pts as f64 / FPS as f64);
         thread::sleep(due.saturating_duration_since(Instant::now()));
-        encoder.encode(&capture.frame, pts, |packet| writer.write(packet))?;
+        encoder.encode(pts, |packet| writer.write(packet))?;
         encoded += 1;
         // Slot yang terlewat dilompati agar durasi tetap sesuai waktu nyata.
         pts = (pts + 1).max((start.elapsed().as_secs_f64() * FPS as f64) as i64);
