@@ -5,6 +5,7 @@ mod capture_sources;
 mod form;
 mod hotkeys;
 mod present;
+mod region;
 mod storage;
 mod tray;
 

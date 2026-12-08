@@ -6,7 +6,7 @@ use std::{
 use recorder_engine::{Command, Crop, Target, Volume};
 use slint::{ComponentHandle, Model};
 
-use crate::{MainWindow, audio_sources, capture_sources, form, storage};
+use crate::{MainWindow, audio_sources, capture_sources, form, region, storage};
 
 type Targets = capture_sources::Shared;
 
@@ -15,6 +15,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     let targets = Targets::default();
     capture_sources::init(window, &targets);
     watch(window, &targets, &commands);
+    region::connect(window, &targets, &commands);
 
     let (weak, list) = (window.as_weak(), targets.clone());
     window.on_add_requested(move || {
@@ -128,7 +129,7 @@ fn selected(window: &MainWindow, targets: &Targets) -> Option<(Target, Crop)> {
 }
 
 /// Memberi tahu engine sumber mana yang ditampilkan di preview.
-fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
+pub fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
     let active = selected(window, targets).filter(|_| window.get_show_preview());
     if active.is_none() {
         window.set_preview(Default::default());
@@ -136,7 +137,12 @@ fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
     let _ = commands.send(Command::Preview {
         target: active.map(|(target, _)| target),
         cursor: window.get_show_cursor(),
-        crop: active.map(|(_, crop)| crop).unwrap_or_default(),
+        // Saat memilih region, preview menampilkan sumber utuh supaya area bisa digambar di atasnya.
+        crop: if window.get_selecting() {
+            Crop::default()
+        } else {
+            active.map(|(_, crop)| crop).unwrap_or_default()
+        },
     });
 }
 
@@ -163,6 +169,11 @@ fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode:
             window.set_status("Add a source first".into());
             return;
         };
+        // Memulai sesi mengakhiri pemilihan region; preview kembali memakai region tersimpan.
+        if window.get_selecting() {
+            window.set_selecting(false);
+            watch(window, targets, commands);
+        }
         let mut settings = form::read(window);
         if mode == Mode::Buffer && settings.replay == 0 {
             window.set_status("Choose a replay length first".into());

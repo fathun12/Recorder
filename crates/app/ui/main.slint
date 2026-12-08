@@ -1,4 +1,4 @@
-import { Button, ComboBox, LineEdit, Palette, ScrollView, StandardListView } from "std-widgets.slint";
+import { Button, ComboBox, Palette, ScrollView, StandardListView } from "std-widgets.slint";
 import { SettingsView } from "views/settings.slint";
 import { AudioRow } from "components/audio_row.slint";
 import { Panel } from "components/panel.slint";
@@ -40,11 +40,8 @@ export component MainWindow inherits Window {
     in-out property <int> target-index;
     in-out property <int> add-kind;
     in-out property <bool> add-open;
-    // Region (potongan) di dialog Add Source, dalam piksel; kosong berarti tanpa potongan.
-    in-out property <string> crop-x;
-    in-out property <string> crop-y;
-    in-out property <string> crop-width;
-    in-out property <string> crop-height;
+    // Sedang memilih region dengan seretan di preview.
+    in property <bool> selecting;
     // Dialog Add Audio Source.
     in property <[string]> audio-apps;
     in-out property <int> audio-app-index;
@@ -72,6 +69,9 @@ export component MainWindow inherits Window {
     callback add-kind-changed(int);
     callback add-confirmed();
     callback remove-requested();
+    callback region-requested();
+    // Dua titik seretan sebagai pecahan gambar preview: x1, y1, x2, y2.
+    callback region-dragged(float, float, float, float);
     callback audio-add-requested();
     callback audio-add-confirmed();
     callback audio-removed(int);
@@ -86,15 +86,45 @@ export component MainWindow inherits Window {
         spacing: 8px;
 
         // Preview memenuhi sisa tinggi jendela.
-        Rectangle {
+        preview-area := Rectangle {
             vertical-stretch: 1;
             min-height: 200px;
             background: black;
+            // Letak gambar di dalam kotak ini (image-fit: contain menyisakan bingkai hitam).
+            property <float> fit: min(self.width / (max(root.preview.width, 1) * 1px), self.height / (max(root.preview.height, 1) * 1px));
+            property <length> shown-w: root.preview.width * 1px * self.fit;
+            property <length> shown-h: root.preview.height * 1px * self.fit;
+            property <length> shown-x: (self.width - self.shown-w) / 2;
+            property <length> shown-y: (self.height - self.shown-h) / 2;
             Image {
                 width: 100%;
                 height: 100%;
                 source: root.preview;
                 image-fit: contain;
+            }
+            // Memilih region: seret di atas preview.
+            if root.selecting : Rectangle {
+                area := TouchArea {
+                    mouse-cursor: MouseCursor.crosshair;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                            root.region-dragged(
+                                (self.pressed-x - preview-area.shown-x) / preview-area.shown-w,
+                                (self.pressed-y - preview-area.shown-y) / preview-area.shown-h,
+                                (self.mouse-x - preview-area.shown-x) / preview-area.shown-w,
+                                (self.mouse-y - preview-area.shown-y) / preview-area.shown-h);
+                        }
+                    }
+                }
+                if area.pressed : Rectangle {
+                    x: min(area.pressed-x, area.mouse-x);
+                    y: min(area.pressed-y, area.mouse-y);
+                    width: max(area.pressed-x, area.mouse-x) - min(area.pressed-x, area.mouse-x);
+                    height: max(area.pressed-y, area.mouse-y) - min(area.pressed-y, area.mouse-y);
+                    background: #3c8cff40;
+                    border-width: 2px;
+                    border-color: #3c8cff;
+                }
             }
         }
 
@@ -106,7 +136,7 @@ export component MainWindow inherits Window {
             Panel {
                 title: "Sources";
                 horizontal-stretch: 1;
-                min-width: 200px;
+                min-width: 250px;
                 Rectangle {
                     height: 150px;
                     StandardListView {
@@ -136,6 +166,11 @@ export component MainWindow inherits Window {
                         text: "Remove";
                         enabled: !root.locked && root.capture-index >= 0;
                         clicked => { root.remove-requested(); }
+                    }
+                    Button {
+                        text: root.selecting ? "Cancel" : "Region";
+                        enabled: root.selecting || (!root.locked && root.capture-index >= 0);
+                        clicked => { root.region-requested(); }
                     }
                 }
             }
@@ -367,31 +402,9 @@ export component MainWindow inherits Window {
                     current-index <=> root.target-index;
                 }
                 Text {
-                    text: "Region in pixels (optional)";
+                    text: "To crop a source, select it and use Region.";
                     color: Palette.foreground;
-                }
-                HorizontalLayout {
-                    spacing: 6px;
-                    LineEdit {
-                        placeholder-text: "X";
-                        input-type: number;
-                        text <=> root.crop-x;
-                    }
-                    LineEdit {
-                        placeholder-text: "Y";
-                        input-type: number;
-                        text <=> root.crop-y;
-                    }
-                    LineEdit {
-                        placeholder-text: "Width";
-                        input-type: number;
-                        text <=> root.crop-width;
-                    }
-                    LineEdit {
-                        placeholder-text: "Height";
-                        input-type: number;
-                        text <=> root.crop-height;
-                    }
+                    wrap: word-wrap;
                 }
                 HorizontalLayout {
                     spacing: 8px;

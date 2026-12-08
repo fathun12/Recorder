@@ -20,14 +20,14 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
-/// Potongan layar dalam piksel. Lebar atau tinggi 0 berarti sampai tepi layar;
-/// semua 0 berarti tanpa potongan.
+/// Potongan layar sebagai pecahan frame (0.0 sampai 1.0), jadi tidak tergantung resolusi.
+/// Lebar atau tinggi 0 berarti sampai tepi frame; semua 0 berarti tanpa potongan.
 #[derive(Clone, Copy, Default, PartialEq)]
 pub struct Crop {
-    pub x: u32,
-    pub y: u32,
-    pub width: u32,
-    pub height: u32,
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
 }
 
 /// Perintah dari UI ke engine.

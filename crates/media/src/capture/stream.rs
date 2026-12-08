@@ -32,13 +32,14 @@ struct Handler {
 // Aman: objek D3D11 hanya dipakai dengan multithread protection aktif.
 unsafe impl Send for Handler {}
 
-/// Bagian frame yang direkam: potongan yang diminta, dijepit ke ukuran frame dan dibuat genap
-/// (syarat NV12). Lebar atau tinggi 0 berarti sampai tepi frame.
+/// Bagian frame yang direkam: potongan (pecahan frame), dijepit ke ukuran frame dan dibuat
+/// genap (syarat NV12). Lebar atau tinggi 0 berarti sampai tepi frame.
 fn region_of(crop: Crop, width: u32, height: u32) -> Region {
-    let x = crop.x.min(width.saturating_sub(2)) & !1;
-    let y = crop.y.min(height.saturating_sub(2)) & !1;
-    let w = if crop.width == 0 { width - x } else { crop.width.min(width - x) };
-    let h = if crop.height == 0 { height - y } else { crop.height.min(height - y) };
+    let pixels = |fraction: f32, size: u32| (fraction.clamp(0.0, 1.0) * size as f32) as u32;
+    let x = pixels(crop.x, width).min(width.saturating_sub(2)) & !1;
+    let y = pixels(crop.y, height).min(height.saturating_sub(2)) & !1;
+    let w = if crop.width <= 0.0 { width - x } else { pixels(crop.width, width).min(width - x) };
+    let h = if crop.height <= 0.0 { height - y } else { pixels(crop.height, height).min(height - y) };
     (x, y, (w & !1).max(2), (h & !1).max(2))
 }
 

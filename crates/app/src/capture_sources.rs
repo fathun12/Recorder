@@ -55,13 +55,9 @@ pub fn init(window: &MainWindow, shared: &Shared) {
     window.set_capture_index(if state.added.is_empty() { -1 } else { 0 });
 }
 
-/// Dialog Add Source dibuka: baca ulang layar dan jendela, kosongkan isian region.
+/// Dialog Add Source dibuka: baca ulang layar dan jendela yang ada sekarang.
 pub fn open_dialog(window: &MainWindow, shared: &Shared) {
     shared.borrow_mut().available = recorder_engine::targets();
-    window.set_crop_x("".into());
-    window.set_crop_y("".into());
-    window.set_crop_width("".into());
-    window.set_crop_height("".into());
     fill_choices(window, shared, 0);
 }
 
@@ -79,7 +75,7 @@ pub fn fill_choices(window: &MainWindow, shared: &Shared, kind: i32) {
     window.set_target_index(0);
 }
 
-/// Tombol Add: menambahkan pilihan dropdown (dengan region kalau diisi) dan menjadikannya aktif.
+/// Tombol Add: menambahkan pilihan dropdown ke daftar dan menjadikannya aktif.
 pub fn add(window: &MainWindow, shared: &Shared) -> bool {
     let mut guard = shared.borrow_mut();
     let state: &mut CaptureSources = &mut guard;
@@ -88,9 +84,8 @@ pub fn add(window: &MainWindow, shared: &Shared) -> bool {
     else {
         return false;
     };
-    let crop = read_crop(window);
     let info = &state.available[choice];
-    state.added.push(Added { target: info.target, name: label(&info.name, crop), crop });
+    state.added.push(Added { target: info.target, name: info.name.clone(), crop: Crop::default() });
     show_list(window, state);
     window.set_capture_index(state.added.len() as i32 - 1);
     window.set_add_open(false);
@@ -111,23 +106,18 @@ pub fn remove(window: &MainWindow, shared: &Shared) {
     window.set_capture_index(window.get_capture_index().min(last));
 }
 
-/// Isian yang kosong atau bukan angka dianggap 0.
-fn read_crop(window: &MainWindow) -> Crop {
-    let number = |text: SharedString| text.trim().parse::<u32>().unwrap_or(0);
-    Crop {
-        x: number(window.get_crop_x()),
-        y: number(window.get_crop_y()),
-        width: number(window.get_crop_width()),
-        height: number(window.get_crop_height()),
-    }
-}
-
-fn label(name: &str, crop: Crop) -> String {
-    if crop == Crop::default() {
-        name.to_string()
-    } else {
-        format!("{name} [{},{} {}x{}]", crop.x, crop.y, crop.width, crop.height)
-    }
+/// Menyimpan region untuk baris yang dipilih (Crop::default() = tanpa region).
+pub fn set_crop(window: &MainWindow, shared: &Shared, crop: Crop) {
+    let mut guard = shared.borrow_mut();
+    let state: &mut CaptureSources = &mut guard;
+    let row = window.get_capture_index();
+    let Some(added) = usize::try_from(row).ok().and_then(|row| state.added.get_mut(row)) else {
+        return;
+    };
+    added.crop = crop;
+    show_list(window, state);
+    // Model baru bisa mengosongkan pilihan; kembalikan ke baris yang sama.
+    window.set_capture_index(row);
 }
 
 fn show_list(window: &MainWindow, state: &CaptureSources) {
@@ -136,7 +126,11 @@ fn show_list(window: &MainWindow, state: &CaptureSources) {
         .iter()
         .map(|added| {
             let mut item = StandardListViewItem::default();
-            item.text = added.name.as_str().into();
+            item.text = if added.crop == Crop::default() {
+                added.name.as_str().into()
+            } else {
+                format!("{} [region]", added.name).into()
+            };
             item
         })
         .collect();
