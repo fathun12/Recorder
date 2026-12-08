@@ -7,6 +7,8 @@ use crate::{mixer::Volume, settings::Settings};
 pub enum Target {
     Monitor(usize),
     Window(usize),
+    /// Indeks kamera di daftar Media Foundation.
+    Camera(usize),
 }
 
 pub struct TargetInfo {

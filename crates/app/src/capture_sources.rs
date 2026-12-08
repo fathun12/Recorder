@@ -61,7 +61,7 @@ impl CaptureSources {
 
 /// Urutan jenis sama dengan daftar di dialog Add Source (main.slint): 0 layar, 1 jendela.
 fn matches_kind(target: Target, kind: i32) -> bool {
-    matches!((target, kind), (Target::Monitor(_), 0) | (Target::Window(_), 1))
+    matches!((target, kind), (Target::Monitor(_), 0) | (Target::Window(_), 1) | (Target::Camera(_), 2))
 }
 
 /// Daftar awal berisi layar pertama.

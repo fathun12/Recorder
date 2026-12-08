@@ -1,3 +1,4 @@
+mod camera;
 mod screen;
 mod stream;
 mod targets;

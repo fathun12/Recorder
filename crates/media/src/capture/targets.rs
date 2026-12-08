@@ -1,4 +1,5 @@
 use recorder_core::command::{Target, TargetInfo};
+use nokhwa::utils::ApiBackend;
 use windows_capture::{monitor::Monitor, window::Window};
 
 /// Layar (utama paling atas) lalu jendela yang bisa direkam.
@@ -18,5 +19,24 @@ pub fn targets() -> Vec<TargetInfo> {
             name: title.chars().take(40).collect(),
         })
     });
-    screens.chain(windows).collect()
+    screens.chain(windows).chain(cameras()).collect()
+}
+
+/// Webcam. Dicari di thread sendiri karena library kamera menginisialisasi COM sendiri
+/// dan bisa bentrok dengan mode COM thread UI.
+fn cameras() -> Vec<TargetInfo> {
+    let found = std::thread::spawn(|| nokhwa::query(ApiBackend::Auto)).join();
+    found
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|info| {
+            let index = info.index().as_index().ok()? as usize;
+            Some(TargetInfo {
+                target: Target::Camera(index),
+                name: format!("Camera: {}", info.human_name()),
+            })
+        })
+        .collect()
 }

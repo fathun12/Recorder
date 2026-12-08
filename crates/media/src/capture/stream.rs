@@ -140,10 +140,16 @@ impl GraphicsCaptureApiHandler for Handler {
 pub struct ScreenCapture {
     control: Option<CaptureControl<Handler, Error>>,
     pub frame: LatestFrame,
+    _camera: Option<super::camera::Camera>,
 }
 
 impl ScreenCapture {
     pub fn start(target: Target, cursor: bool, crop: Crop, shared: bool) -> crate::Result<Self> {
+        if let Target::Camera(index) = target {
+            let camera = super::camera::Camera::start(index, shared)?;
+            let frame = camera.frame.clone();
+            return Ok(Self { control: None, _camera: Some(camera), frame });
+        }
         let (ready, receiver) = mpsc::channel();
         let cursor = if cursor {
             CursorCaptureSettings::WithCursor
@@ -168,11 +174,12 @@ impl ScreenCapture {
         let control = match target {
             Target::Monitor(handle) => run!(Monitor::from_raw_hmonitor(handle as *mut _)),
             Target::Window(handle) => run!(Window::from_raw_hwnd(handle as *mut _)),
+            Target::Camera(_) => return Err("camera is handled before this point".into()),
         };
         let frame = receiver
             .recv_timeout(Duration::from_secs(5))
             .map_err(|_| "no frames received (is the window minimized?)")?;
-        Ok(Self { control: Some(control), frame })
+        Ok(Self { control: Some(control), _camera: None, frame })
     }
 }
 

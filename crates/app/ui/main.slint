@@ -404,8 +404,8 @@ export component MainWindow inherits Window {
                     color: Palette.foreground;
                 }
                 StandardListView {
-                    height: 70px;
-                    model: [{ text: "Display Capture" }, { text: "Window Capture" }];
+                    height: 100px;
+                    model: [{ text: "Display Capture" }, { text: "Window Capture" }, { text: "Video Capture Device" }];
                     current-item <=> root.add-kind;
                     current-item-changed(kind) => { root.add-kind-changed(kind); }
                 }
