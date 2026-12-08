@@ -13,6 +13,7 @@ export struct AudioSource {
     level: float,
     volume: float,
     muted: bool,
+    denoise: bool,
 }
 
 export component MainWindow inherits Window {
@@ -63,7 +64,7 @@ export component MainWindow inherits Window {
     callback toggle();
     callback live-toggled();
     callback audio-record-toggled();
-    callback source-edited(int, float, bool);
+    callback source-edited(int, float, bool, bool);
     callback source-changed();
     callback add-requested();
     callback add-kind-changed(int);
@@ -188,8 +189,10 @@ export component MainWindow inherits Window {
                             level: source.level;
                             volume: source.volume;
                             muted: source.muted;
+                            denoise: source.denoise;
+                            denoise-enabled: !root.locked;
                             removable: root.sources.length > 1 && !root.locked;
-                            edited => { root.source-edited(index, self.volume, self.muted); }
+                            edited => { root.source-edited(index, self.volume, self.muted, self.denoise); }
                             removed => { root.audio-removed(index); }
                         }
                     }

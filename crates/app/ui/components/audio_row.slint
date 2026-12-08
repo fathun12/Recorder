@@ -5,8 +5,11 @@ export component AudioRow inherits VerticalLayout {
     in property <string> name;
     in property <float> level;
     in property <bool> removable;
+    // Peredam noise hanya bisa diubah sebelum rekam; berlaku mulai sesi berikutnya.
+    in property <bool> denoise-enabled: true;
     in-out property <float> volume: 1;
     in-out property <bool> muted;
+    in-out property <bool> denoise;
     callback edited();
     callback removed();
     spacing: 4px;
@@ -45,6 +48,12 @@ export component AudioRow inherits VerticalLayout {
         CheckBox {
             text: "Mute";
             checked <=> root.muted;
+            toggled => { root.edited(); }
+        }
+        CheckBox {
+            text: "Noise filter";
+            enabled: root.denoise-enabled;
+            checked <=> root.denoise;
             toggled => { root.edited(); }
         }
     }

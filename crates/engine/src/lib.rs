@@ -2,6 +2,7 @@ mod audio;
 mod audio_only;
 mod audio_writer;
 mod controller;
+mod denoise;
 mod pause;
 mod preview;
 mod replay;

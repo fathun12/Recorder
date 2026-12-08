@@ -22,6 +22,8 @@ pub struct AudioSourceConfig {
     /// Nama proses (misalnya discord.exe); hanya untuk jenis App.
     pub app: String,
     pub volume: Volume,
+    /// Peredam noise (RNNoise); berlaku mulai sesi rekam berikutnya.
+    pub denoise: bool,
 }
 
 #[derive(Clone, Serialize, Deserialize)]

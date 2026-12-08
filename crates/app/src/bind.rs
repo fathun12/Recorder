@@ -110,7 +110,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     });
 
     let weak = window.as_weak();
-    window.on_source_edited(move |source, gain, muted| {
+    window.on_source_edited(move |source, gain, muted, denoise| {
         let Some(window) = weak.upgrade() else { return };
         let source = source as usize;
         // Model menyimpan nilai terbaru; form::read membacanya saat settings disimpan.
@@ -118,6 +118,7 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
         if let Some(mut row) = rows.row_data(source) {
             row.volume = gain;
             row.muted = muted;
+            row.denoise = denoise;
             rows.set_row_data(source, row);
         }
         let _ = commands.send(Command::SetVolume(source, Volume { gain, muted }));

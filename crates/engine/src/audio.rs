@@ -17,20 +17,29 @@ use recorder_media::{
     audio::{AudioInput, Source, find_process, now_100ns},
 };
 
-use crate::pause::Pause;
+use crate::{denoise::Denoiser, pause::Pause};
 
 /// Batas ketertinggalan sebelum hening diisi sendiri (200 ms).
 const LAG: i64 = SAMPLE_RATE as i64 / 5;
 
+/// Satu sumber yang direkam. `source` kosong berarti hening (aplikasi sedang tidak jalan).
+#[derive(Clone, Copy)]
+pub struct Input {
+    pub source: Option<Source>,
+    pub denoise: bool,
+}
+
 /// Mengubah daftar di Settings menjadi sumber perangkat, urutan sama.
-/// Aplikasi yang sedang tidak jalan menjadi None: barisnya tetap ada, isinya hening.
-pub fn resolve(configs: &[AudioSourceConfig]) -> Vec<Option<Source>> {
+pub fn resolve(configs: &[AudioSourceConfig]) -> Vec<Input> {
     configs
         .iter()
-        .map(|config| match config.kind {
-            AudioKind::Desktop => Some(Source::Desktop),
-            AudioKind::Mic => Some(Source::Microphone),
-            AudioKind::App => find_process(&config.app).map(Source::App),
+        .map(|config| Input {
+            source: match config.kind {
+                AudioKind::Desktop => Some(Source::Desktop),
+                AudioKind::Mic => Some(Source::Microphone),
+                AudioKind::App => find_process(&config.app).map(Source::App),
+            },
+            denoise: config.denoise,
         })
         .collect()
 }
@@ -40,21 +49,21 @@ pub type Chunk = (usize, Vec<f32>);
 
 /// Merekam sejak `start` sampai frame `end`. Channel tertutup saat semua sumber selesai.
 pub fn spawn(
-    sources: &[Option<Source>],
+    inputs: &[Input],
     start: i64,
     end: Arc<AtomicI64>,
     pause: Arc<Pause>,
 ) -> (Receiver<Chunk>, Vec<JoinHandle<Result<()>>>) {
     let (sender, receiver) = sync_channel(256);
-    let threads = sources
+    let threads = inputs
         .iter()
         .copied()
         .enumerate()
-        .map(|(index, source)| {
+        .map(|(index, input)| {
             let sender = sender.clone();
             let end = end.clone();
             let pause = pause.clone();
-            thread::spawn(move || run(index, source, start, &end, &pause, sender))
+            thread::spawn(move || run(index, input, start, &end, &pause, sender))
         })
         .collect();
     (receiver, threads)
@@ -62,18 +71,19 @@ pub fn spawn(
 
 fn run(
     index: usize,
-    source: Option<Source>,
+    input: Input,
     start: i64,
     end: &AtomicI64,
     pause: &Pause,
     sender: SyncSender<Chunk>,
 ) -> Result<()> {
     // Perangkat yang gagal dibuka diisi hening agar rekaman tetap jalan.
-    let mut input = source.and_then(|source| {
+    let mut device = input.source.and_then(|source| {
         AudioInput::start(source)
             .map_err(|error| eprintln!("{source:?} could not be opened: {error}"))
             .ok()
     });
+    let mut denoiser = input.denoise.then(Denoiser::new);
     let mut timeline = AudioTimeline::new(i64::MAX);
     // Waktu jeda dikurangkan agar audio menyambung tepat di titik video berhenti.
     let position =
@@ -85,9 +95,9 @@ fn run(
             break;
         }
         let mut chunks = Vec::new();
-        match &mut input {
+        match &mut device {
             // Saat jeda perangkat tetap dibaca (agar buffer-nya tidak menumpuk), datanya dibuang.
-            Some(input) => input.read(100, |time, samples| {
+            Some(device) => device.read(100, |time, samples| {
                 if !pause.is_paused() {
                     chunks.push(timeline.place(position(time), samples));
                 }
@@ -99,7 +109,12 @@ fn run(
             chunks.push(timeline.pad_to(now - LAG / 2));
         }
         for chunk in chunks.into_iter().filter(|chunk| !chunk.is_empty()) {
-            if sender.send((index, chunk)).is_err() {
+            // Peredam noise bekerja per frame; sisa frame menunggu masukan berikutnya.
+            let chunk = match &mut denoiser {
+                Some(denoiser) => denoiser.process(&chunk),
+                None => chunk,
+            };
+            if !chunk.is_empty() && sender.send((index, chunk)).is_err() {
                 return Ok(());
             }
         }

@@ -44,6 +44,7 @@ pub fn row(config: &AudioSourceConfig) -> AudioSource {
         level: 0.0,
         volume: config.volume.gain,
         muted: config.volume.muted,
+        denoise: config.denoise,
     }
 }
 
@@ -75,6 +76,7 @@ fn config(row: AudioSource) -> AudioSourceConfig {
         kind,
         app: row.app.to_string(),
         volume: Volume { gain: row.volume, muted: row.muted },
+        denoise: row.denoise,
     }
 }
 
