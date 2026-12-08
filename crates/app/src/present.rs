@@ -9,6 +9,15 @@ pub fn show(window: &MainWindow, event: Event) {
             window.set_recording(true);
             window.set_busy(false);
         }
+        Event::Preview(image) => {
+            // Preview yang terlambat datang diabaikan kalau sudah dimatikan.
+            if window.get_show_preview() {
+                let mut buffer =
+                    slint::SharedPixelBuffer::<slint::Rgba8Pixel>::new(image.width, image.height);
+                buffer.make_mut_bytes().copy_from_slice(&image.rgba);
+                window.set_preview(slint::Image::from_rgba8(buffer));
+            }
+        }
         Event::Progress { seconds, levels } => {
             // Saat sedang menyimpan, tulisan status jangan ditimpa.
             if !window.get_busy() {

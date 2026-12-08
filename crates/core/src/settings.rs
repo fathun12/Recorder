@@ -15,6 +15,7 @@ pub struct Settings {
     /// Tinggi output; 0 berarti resolusi asli.
     pub height: u32,
     pub cursor: bool,
+    pub preview: bool,
     pub desktop: Volume,
     pub mic: Volume,
 }
@@ -28,6 +29,7 @@ impl Default for Settings {
             quality: 19,
             height: 0,
             cursor: true,
+            preview: true,
             desktop: Volume::default(),
             mic: Volume::default(),
         }

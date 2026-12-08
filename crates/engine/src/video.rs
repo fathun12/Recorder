@@ -12,16 +12,17 @@ use std::{
 
 use recorder_core::{
     clock::SAMPLE_RATE,
-    command::{Command, Event},
+    command::{Command, Event, Target},
     settings::Settings,
 };
-use recorder_media::{Result, audio::now_100ns, capture::ScreenCapture, output::remux};
+use recorder_media::{Result, audio::now_100ns, output::remux};
 
-use crate::{audio, writer::Writer};
+use crate::{audio, preview::Live, writer::Writer};
 
 /// Merekam sampai diperintah berhenti. Mengembalikan jumlah frame yang terlewat.
 pub fn record(
     path: &Path,
+    target: Target,
     settings: Settings,
     commands: &Receiver<Command>,
     emit: &impl Fn(Event),
@@ -34,9 +35,9 @@ pub fn record(
         fs::create_dir_all(folder)?;
     }
 
-    let capture = ScreenCapture::start(settings.cursor)?;
+    let live = Live::start(target, settings.cursor)?;
     let mkv = path.with_extension("mkv");
-    let mut writer = Writer::new(&mkv, &capture.frame, &settings)?;
+    let mut writer = Writer::new(&mkv, &live.capture.frame, &settings)?;
     let fps = settings.fps as i64;
     let mut volumes = [settings.desktop, settings.mic];
 
@@ -58,7 +59,7 @@ pub fn record(
                     volumes[source] = volume;
                     writer.set_volume(source, volume);
                 }
-                Ok(Command::Start { .. }) => {}
+                Ok(Command::Start { .. } | Command::Preview { .. }) => {}
                 Ok(Command::Stop) | Err(TryRecvError::Disconnected) => {
                     running = false;
                     break;
@@ -80,6 +81,9 @@ pub fn record(
             emit(Event::Progress { seconds: pts / fps, levels: std::mem::take(&mut levels) });
             // Kabar ke UI 10 kali per detik.
             report = pts + fps / 10;
+            if settings.preview {
+                emit(Event::Preview(live.image()?));
+            }
         }
     }
 
@@ -93,7 +97,7 @@ pub fn record(
     }
 
     writer.finish()?;
-    capture.stop()?;
+    drop(live);
     remux(&mkv, path)?;
     fs::remove_file(&mkv)?;
     Ok(pts - encoded)

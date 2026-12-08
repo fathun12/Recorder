@@ -1,11 +1,13 @@
 mod audio;
 mod controller;
+mod preview;
 mod video;
 mod writer;
 
 pub use controller::start;
+pub use recorder_media::capture::targets;
 pub use recorder_core::{
-    command::{Command, Event},
+    command::{Command, Event, Target, TargetInfo},
     mixer::Volume,
     settings::Settings,
 };

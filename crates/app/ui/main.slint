@@ -1,94 +1,105 @@
-import { Button, Slider, CheckBox, VerticalBox, AboutSlint } from "std-widgets.slint";
+import { Button, ComboBox, CheckBox, HorizontalBox } from "std-widgets.slint";
 import { SettingsView } from "views/settings.slint";
-
-component AudioRow inherits HorizontalLayout {
-    in property <string> name;
-    in property <float> level;
-    in-out property <float> volume: 1;
-    in-out property <bool> muted;
-    callback edited();
-    spacing: 8px;
-
-    Text { text: root.name; width: 60px; vertical-alignment: center; }
-    VerticalLayout {
-        spacing: 4px;
-        Slider {
-            minimum: 0;
-            maximum: 2;
-            value <=> root.volume;
-            changed => { root.edited(); }
-        }
-        Rectangle {
-            height: 6px;
-            background: #8884;
-            Rectangle {
-                x: 0;
-                width: parent.width * root.level;
-                background: #3c3;
-            }
-        }
-    }
-    CheckBox {
-        text: "Mute";
-        checked <=> root.muted;
-        toggled => { root.edited(); }
-    }
-}
+import { AudioRow } from "components/audio_row.slint";
 
 export component MainWindow inherits Window {
     title: "Recorder";
-    preferred-width: 440px;
+    preferred-width: 860px;
+    preferred-height: 460px;
 
     in property <bool> recording;
     in property <bool> busy;
     in property <string> status: "Siap";
     in property <float> desktop-level;
     in property <float> mic-level;
+    in property <image> preview;
+    in property <[string]> targets;
+    in-out property <int> target-index;
+    in-out property <bool> show-preview;
     in-out property <float> desktop-volume: 1;
     in-out property <float> mic-volume: 1;
     in-out property <bool> desktop-muted;
     in-out property <bool> mic-muted;
-    callback toggle();
-    callback volumes-changed();
     in-out property <int> fps-index;
     in-out property <int> codec-index;
     in-out property <int> size-index;
     in-out property <int> quality-index;
     in-out property <bool> show-cursor;
     in-out property <string> folder;
+    callback toggle();
+    callback volumes-changed();
+    callback source-changed();
+    callback refresh();
 
-    VerticalBox {
-        Text { text: root.status; wrap: word-wrap; }
-        AudioRow {
-            name: "Desktop";
-            level: root.desktop-level;
-            volume <=> root.desktop-volume;
-            muted <=> root.desktop-muted;
-            edited => { root.volumes-changed(); }
+    property <bool> locked: root.recording || root.busy;
+
+    HorizontalBox {
+        spacing: 12px;
+        VerticalLayout {
+            spacing: 8px;
+            Rectangle {
+                min-width: 480px;
+                min-height: 270px;
+                background: black;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.preview;
+                    image-fit: contain;
+                }
+            }
+            Text { text: root.status; wrap: word-wrap; }
+            AudioRow {
+                name: "Desktop";
+                level: root.desktop-level;
+                volume <=> root.desktop-volume;
+                muted <=> root.desktop-muted;
+                edited => { root.volumes-changed(); }
+            }
+            AudioRow {
+                name: "Mic";
+                level: root.mic-level;
+                volume <=> root.mic-volume;
+                muted <=> root.mic-muted;
+                edited => { root.volumes-changed(); }
+            }
         }
-        AudioRow {
-            name: "Mic";
-            level: root.mic-level;
-            volume <=> root.mic-volume;
-            muted <=> root.mic-muted;
-            edited => { root.volumes-changed(); }
+        VerticalLayout {
+            width: 320px;
+            spacing: 8px;
+            alignment: start;
+            ComboBox {
+                model: root.targets;
+                current-index <=> root.target-index;
+                enabled: !root.locked;
+                selected => { root.source-changed(); }
+            }
+            Button {
+                text: "Segarkan daftar";
+                enabled: !root.locked;
+                clicked => { root.refresh(); }
+            }
+            CheckBox {
+                text: "Tampilkan preview";
+                checked <=> root.show-preview;
+                enabled: !root.locked;
+                toggled => { root.source-changed(); }
+            }
+            SettingsView {
+                locked: root.locked;
+                fps-index <=> root.fps-index;
+                codec-index <=> root.codec-index;
+                size-index <=> root.size-index;
+                quality-index <=> root.quality-index;
+                show-cursor <=> root.show-cursor;
+                folder <=> root.folder;
+            }
+            Button {
+                text: root.recording ? "Stop" : "Rekam";
+                primary: true;
+                enabled: !root.busy;
+                clicked => { root.toggle(); }
+            }
         }
-        SettingsView {
-            locked: root.recording || root.busy;
-            fps-index <=> root.fps-index;
-            codec-index <=> root.codec-index;
-            size-index <=> root.size-index;
-            quality-index <=> root.quality-index;
-            show-cursor <=> root.show-cursor;
-            folder <=> root.folder;
-        }
-        Button {
-            text: root.recording ? "Stop" : "Rekam";
-            primary: true;
-            enabled: !root.busy;
-            clicked => { root.toggle(); }
-        }
-        // Atribusi wajib lisensi Royalty-free Slint.
-        AboutSlint { }
     }
 }

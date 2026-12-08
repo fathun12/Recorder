@@ -15,6 +15,7 @@ pub fn fill(window: &MainWindow, settings: &Settings) {
     window.set_size_index(index(&HEIGHTS, settings.height));
     window.set_quality_index(index(&QUALITIES, settings.quality));
     window.set_show_cursor(settings.cursor);
+    window.set_show_preview(settings.preview);
     window.set_folder(settings.folder.display().to_string().into());
     window.set_desktop_volume(settings.desktop.gain);
     window.set_desktop_muted(settings.desktop.muted);
@@ -30,6 +31,7 @@ pub fn read(window: &MainWindow) -> Settings {
         quality: pick(&QUALITIES, window.get_quality_index()),
         height: pick(&HEIGHTS, window.get_size_index()),
         cursor: window.get_show_cursor(),
+        preview: window.get_show_preview(),
         desktop: Volume { gain: window.get_desktop_volume(), muted: window.get_desktop_muted() },
         mic: Volume { gain: window.get_mic_volume(), muted: window.get_mic_muted() },
     }

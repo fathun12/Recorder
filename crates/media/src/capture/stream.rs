@@ -1,5 +1,6 @@
 use std::{sync::mpsc, time::Duration};
 
+use recorder_core::command::Target;
 use windows::{
     Win32::Graphics::Direct3D11::*,
     core::{Error, Interface},
@@ -10,6 +11,7 @@ use windows_capture::{
     graphics_capture_api::InternalCaptureControl,
     monitor::Monitor,
     settings::*,
+    window::Window,
 };
 
 use crate::gpu::LatestFrame;
@@ -74,8 +76,22 @@ impl GraphicsCaptureApiHandler for Handler {
             self.latest = Some(self.create_latest(frame.as_raw_texture())?);
         }
         if let Some(latest) = &self.latest {
-            // Aman: kedua texture berasal dari device yang sama dengan ukuran sama.
-            unsafe { self.context.CopyResource(&latest.texture, frame.as_raw_texture()) };
+            let mut desc = D3D11_TEXTURE2D_DESC::default();
+            // Aman: area salin dibatasi ukuran terkecil karena jendela bisa berubah ukuran.
+            unsafe {
+                frame.as_raw_texture().GetDesc(&mut desc);
+                let region = D3D11_BOX {
+                    left: 0,
+                    top: 0,
+                    front: 0,
+                    right: desc.Width.min(latest.width),
+                    bottom: desc.Height.min(latest.height),
+                    back: 1,
+                };
+                self.context.CopySubresourceRegion(
+                    &latest.texture, 0, 0, 0, 0, frame.as_raw_texture(), 0, Some(&region),
+                );
+            }
             if first {
                 let _ = self.ready.send(latest.clone());
             }
@@ -85,30 +101,49 @@ impl GraphicsCaptureApiHandler for Handler {
 }
 
 pub struct ScreenCapture {
-    control: CaptureControl<Handler, Error>,
+    control: Option<CaptureControl<Handler, Error>>,
     pub frame: LatestFrame,
 }
 
 impl ScreenCapture {
-    pub fn start(cursor: bool) -> crate::Result<Self> {
+    pub fn start(target: Target, cursor: bool) -> crate::Result<Self> {
         let (ready, receiver) = mpsc::channel();
-        let settings = Settings::new(
-            Monitor::primary()?,
-            if cursor { CursorCaptureSettings::WithCursor } else { CursorCaptureSettings::WithoutCursor },
-            DrawBorderSettings::WithoutBorder,
-            SecondaryWindowSettings::Default,
-            MinimumUpdateIntervalSettings::Default,
-            DirtyRegionSettings::Default,
-            ColorFormat::Bgra8,
-            ready,
-        );
-        let control = Handler::start_free_threaded(settings)?;
-        let frame = receiver.recv_timeout(Duration::from_secs(5))?;
-        Ok(Self { control, frame })
+        let cursor = if cursor {
+            CursorCaptureSettings::WithCursor
+        } else {
+            CursorCaptureSettings::WithoutCursor
+        };
+        // Makro karena layar dan jendela berbeda tipe.
+        macro_rules! run {
+            ($item:expr) => {
+                Handler::start_free_threaded(Settings::new(
+                    $item,
+                    cursor,
+                    DrawBorderSettings::WithoutBorder,
+                    SecondaryWindowSettings::Default,
+                    MinimumUpdateIntervalSettings::Default,
+                    DirtyRegionSettings::Default,
+                    ColorFormat::Bgra8,
+                    ready,
+                ))?
+            };
+        }
+        let control = match target {
+            Target::Monitor(handle) => run!(Monitor::from_raw_hmonitor(handle as *mut _)),
+            Target::Window(handle) => run!(Window::from_raw_hwnd(handle as *mut _)),
+        };
+        let frame = receiver
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| "tidak ada gambar (jendela sedang diminimize?)")?;
+        Ok(Self { control: Some(control), frame })
     }
+}
 
-    pub fn stop(self) -> crate::Result<()> {
-        self.control.stop()?;
-        Ok(())
+impl Drop for ScreenCapture {
+    fn drop(&mut self) {
+        if let Some(control) = self.control.take() {
+            // Gagal berhenti tidak boleh membatalkan rekaman (misalnya jendela sudah ditutup).
+            let _ = control.stop();
+        }
     }
 }
