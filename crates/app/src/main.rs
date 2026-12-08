@@ -1,9 +1,6 @@
-fn main() -> recorder_media::Result<()> {
-    let missing = recorder_media::missing_encoders()?;
-    if !missing.is_empty() {
-        return Err(format!("Encoder tidak ada: {missing:?}").into());
-    }
-    recorder_media::capture::screenshot("screenshot.png")?;
-    println!("M1 OK: screenshot.png");
+fn main() -> recorder_engine::Result<()> {
+    println!("Merekam 10 detik...");
+    recorder_engine::record("recording".as_ref(), 10)?;
+    println!("Selesai: recording.mp4");
     Ok(())
 }

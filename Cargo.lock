@@ -272,7 +272,7 @@ dependencies = [
 name = "recorder"
 version = "0.1.0"
 dependencies = [
- "recorder-media",
+ "recorder-engine",
 ]
 
 [[package]]
@@ -282,12 +282,16 @@ version = "0.1.0"
 [[package]]
 name = "recorder-engine"
 version = "0.1.0"
+dependencies = [
+ "recorder-media",
+]
 
 [[package]]
 name = "recorder-media"
 version = "0.1.0"
 dependencies = [
  "ffmpeg-next",
+ "windows",
  "windows-capture",
 ]
 

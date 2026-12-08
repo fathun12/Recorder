@@ -1,6 +1,16 @@
 use ffmpeg_next as ffmpeg;
 
 pub mod capture;
+pub mod encode;
+pub mod gpu;
+pub mod output;
+
+pub(crate) fn check(code: i32) -> Result<()> {
+    if code < 0 {
+        return Err(ffmpeg::Error::from(code).into());
+    }
+    Ok(())
+}
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
