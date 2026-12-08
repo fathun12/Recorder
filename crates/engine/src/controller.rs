@@ -6,7 +6,7 @@ use std::{
     thread::{self, JoinHandle},
 };
 
-use recorder_core::command::{Command, Event, Image, Target};
+use recorder_core::command::{Command, Crop, Event, Image, Target};
 
 use crate::{
     audio_only,
@@ -32,14 +32,14 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event), sink: &Sink) {
     // Preview berjalan di thread sendiri, jadi thread ini tidur sampai ada perintah.
     while let Ok(command) = commands.recv() {
         match command {
-            Command::Preview { target, cursor } => {
-                watched = target.map(|target| (target, cursor));
+            Command::Preview { target, cursor, crop } => {
+                watched = target.map(|target| (target, cursor, crop));
                 drop(live.take());
                 live = open(watched, sink, emit);
             }
-            Command::Start { path, settings, target } => {
+            Command::Start { path, settings, target, crop } => {
                 drop(live.take());
-                match video::record(path.as_deref(), target, settings, commands, emit, sink) {
+                match video::record(path.as_deref(), target, crop, settings, commands, emit, sink) {
                     Ok(dropped) => emit(match path {
                         Some(path) => Event::Saved { path, dropped },
                         None => Event::Stopped,
@@ -59,9 +59,9 @@ fn run(commands: &Receiver<Command>, emit: &impl Fn(Event), sink: &Sink) {
     }
 }
 
-fn open(watched: Option<(Target, bool)>, sink: &Sink, emit: &impl Fn(Event)) -> Option<Live> {
-    let (target, cursor) = watched?;
-    let mut live = Live::start(target, cursor)
+fn open(watched: Option<(Target, bool, Crop)>, sink: &Sink, emit: &impl Fn(Event)) -> Option<Live> {
+    let (target, cursor, crop) = watched?;
+    let mut live = Live::start(target, cursor, crop)
         .map_err(|error| emit(Event::Failed(error.to_string())))
         .ok()?;
     live.watch(sink.clone());

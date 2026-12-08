@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use recorder_core::command::{Image, Target};
+use recorder_core::command::{Crop, Image, Target};
 use recorder_media::{
     Result,
     capture::ScreenCapture,
@@ -34,8 +34,8 @@ struct Worker {
 }
 
 impl Live {
-    pub fn start(target: Target, cursor: bool) -> Result<Self> {
-        Ok(Self { capture: ScreenCapture::start(target, cursor)?, worker: None })
+    pub fn start(target: Target, cursor: bool, crop: Crop) -> Result<Self> {
+        Ok(Self { capture: ScreenCapture::start(target, cursor, crop)?, worker: None })
     }
 
     /// Mulai mengirim gambar ke `sink` dari thread sendiri, supaya thread rekam tidak terganggu.

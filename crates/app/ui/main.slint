@@ -1,4 +1,4 @@
-import { Button, ComboBox, Palette, ScrollView, StandardListView } from "std-widgets.slint";
+import { Button, ComboBox, LineEdit, Palette, ScrollView, StandardListView } from "std-widgets.slint";
 import { SettingsView } from "views/settings.slint";
 import { AudioRow } from "components/audio_row.slint";
 import { Panel } from "components/panel.slint";
@@ -40,6 +40,11 @@ export component MainWindow inherits Window {
     in-out property <int> target-index;
     in-out property <int> add-kind;
     in-out property <bool> add-open;
+    // Region (potongan) di dialog Add Source, dalam piksel; kosong berarti tanpa potongan.
+    in-out property <string> crop-x;
+    in-out property <string> crop-y;
+    in-out property <string> crop-width;
+    in-out property <string> crop-height;
     // Dialog Add Audio Source.
     in property <[string]> audio-apps;
     in-out property <int> audio-app-index;
@@ -352,7 +357,7 @@ export component MainWindow inherits Window {
                     color: Palette.foreground;
                 }
                 StandardListView {
-                    height: 90px;
+                    height: 70px;
                     model: [{ text: "Display Capture" }, { text: "Window Capture" }];
                     current-item <=> root.add-kind;
                     current-item-changed(kind) => { root.add-kind-changed(kind); }
@@ -360,6 +365,33 @@ export component MainWindow inherits Window {
                 ComboBox {
                     model: root.targets;
                     current-index <=> root.target-index;
+                }
+                Text {
+                    text: "Region in pixels (optional)";
+                    color: Palette.foreground;
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    LineEdit {
+                        placeholder-text: "X";
+                        input-type: number;
+                        text <=> root.crop-x;
+                    }
+                    LineEdit {
+                        placeholder-text: "Y";
+                        input-type: number;
+                        text <=> root.crop-y;
+                    }
+                    LineEdit {
+                        placeholder-text: "Width";
+                        input-type: number;
+                        text <=> root.crop-width;
+                    }
+                    LineEdit {
+                        placeholder-text: "Height";
+                        input-type: number;
+                        text <=> root.crop-height;
+                    }
                 }
                 HorizontalLayout {
                     spacing: 8px;

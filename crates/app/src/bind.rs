@@ -3,7 +3,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use recorder_engine::{Command, Target, Volume};
+use recorder_engine::{Command, Crop, Target, Volume};
 use slint::{ComponentHandle, Model};
 
 use crate::{MainWindow, audio_sources, capture_sources, form, storage};
@@ -123,17 +123,21 @@ pub fn connect(window: &MainWindow, commands: Sender<Command>) {
     });
 }
 
-fn selected(window: &MainWindow, targets: &Targets) -> Option<Target> {
+fn selected(window: &MainWindow, targets: &Targets) -> Option<(Target, Crop)> {
     targets.borrow().active(window)
 }
 
 /// Memberi tahu engine sumber mana yang ditampilkan di preview.
 fn watch(window: &MainWindow, targets: &Targets, commands: &Sender<Command>) {
-    let target = selected(window, targets).filter(|_| window.get_show_preview());
-    if target.is_none() {
+    let active = selected(window, targets).filter(|_| window.get_show_preview());
+    if active.is_none() {
         window.set_preview(Default::default());
     }
-    let _ = commands.send(Command::Preview { target, cursor: window.get_show_cursor() });
+    let _ = commands.send(Command::Preview {
+        target: active.map(|(target, _)| target),
+        cursor: window.get_show_cursor(),
+        crop: active.map(|(_, crop)| crop).unwrap_or_default(),
+    });
 }
 
 /// Jenis sesi yang dimulai dari tombol.
@@ -155,7 +159,7 @@ fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode:
         window.set_status("Saving...".into());
         Command::Stop
     } else {
-        let Some(target) = selected(window, targets) else {
+        let Some((target, crop)) = selected(window, targets) else {
             window.set_status("Add a source first".into());
             return;
         };
@@ -174,7 +178,7 @@ fn run(window: &MainWindow, targets: &Targets, commands: &Sender<Command>, mode:
         let seconds = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |t| t.as_secs());
         let path = file.then(|| settings.folder.join(format!("recording-{seconds}.mp4")));
         window.set_status("Starting...".into());
-        Command::Start { path, settings, target }
+        Command::Start { path, settings, target, crop }
     };
     window.set_busy(true);
     let _ = commands.send(command);

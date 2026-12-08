@@ -12,7 +12,7 @@ mod writer;
 pub use controller::start;
 pub use recorder_media::{audio::running_apps, capture::targets};
 pub use recorder_core::{
-    command::{Command, Event, Image, StreamState, Target, TargetInfo},
+    command::{Command, Crop, Event, Image, StreamState, Target, TargetInfo},
     mixer::Volume,
     settings::{AudioKind, AudioSourceConfig, Settings},
 };

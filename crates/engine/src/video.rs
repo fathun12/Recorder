@@ -12,7 +12,7 @@ use std::{
 
 use recorder_core::{
     clock::SAMPLE_RATE,
-    command::{Command, Event, Target},
+    command::{Command, Crop, Event, Target},
     mixer::Volume,
     settings::Settings,
 };
@@ -27,6 +27,7 @@ const IDLE: Duration = Duration::from_millis(100);
 pub fn record(
     path: Option<&Path>,
     target: Target,
+    crop: Crop,
     settings: Settings,
     commands: &Receiver<Command>,
     emit: &impl Fn(Event),
@@ -40,7 +41,7 @@ pub fn record(
         fs::create_dir_all(folder)?;
     }
 
-    let mut live = Live::start(target, settings.cursor)?;
+    let mut live = Live::start(target, settings.cursor, crop)?;
     if settings.preview {
         live.watch(sink.clone());
     }

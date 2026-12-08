@@ -20,11 +20,21 @@ pub struct Image {
     pub rgba: Vec<u8>,
 }
 
+/// Potongan layar dalam piksel. Lebar atau tinggi 0 berarti sampai tepi layar;
+/// semua 0 berarti tanpa potongan.
+#[derive(Clone, Copy, Default, PartialEq)]
+pub struct Crop {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+}
+
 /// Perintah dari UI ke engine.
 pub enum Command {
-    Preview { target: Option<Target>, cursor: bool },
+    Preview { target: Option<Target>, cursor: bool, crop: Crop },
     /// `path` kosong berarti hanya replay buffer, tanpa file.
-    Start { path: Option<PathBuf>, settings: Settings, target: Target },
+    Start { path: Option<PathBuf>, settings: Settings, target: Target, crop: Crop },
     /// Rekam audio saja, tanpa layar dan tanpa video.
     StartAudio { path: PathBuf, settings: Settings },
     Stop,
