@@ -1,3 +1,3 @@
-mod loopback;
+mod input;
 
-pub use loopback::{DesktopAudio, now_100ns};
+pub use input::{AudioInput, Source, now_100ns};

@@ -20,18 +20,29 @@ pub fn now_100ns() -> Result<i64> {
     Ok((count as i128 * 10_000_000 / frequency as i128) as i64)
 }
 
-/// Loopback perangkat output default. Harus dibuat dan dipakai di thread yang sama.
-pub struct DesktopAudio {
+#[derive(Clone, Copy, Debug)]
+pub enum Source {
+    Desktop,
+    Microphone,
+}
+
+/// Perangkat audio default. Harus dibuat dan dipakai di thread yang sama.
+pub struct AudioInput {
     client: AudioClient,
     capture: AudioCaptureClient,
     event: Handle,
     bytes: VecDeque<u8>,
 }
 
-impl DesktopAudio {
-    pub fn start() -> Result<Self> {
+impl AudioInput {
+    pub fn start(source: Source) -> Result<Self> {
         initialize_mta().ok()?;
-        let mut client = AudioClient::new_default_device_client(Direction::Render)?;
+        // Audio desktop = loopback dari perangkat output.
+        let device = match source {
+            Source::Desktop => Direction::Render,
+            Source::Microphone => Direction::Capture,
+        };
+        let mut client = AudioClient::new_default_device_client(device)?;
         let rate = SAMPLE_RATE as usize;
         let format = WaveFormat::new(32, 32, SampleType::Float, rate, CHANNELS, None);
         let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 200_000 };
@@ -64,7 +75,7 @@ impl DesktopAudio {
     }
 }
 
-impl Drop for DesktopAudio {
+impl Drop for AudioInput {
     fn drop(&mut self) {
         let _ = self.client.stop_stream();
     }
