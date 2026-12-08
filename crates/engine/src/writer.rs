@@ -28,7 +28,9 @@ struct Sink {
 impl Sink {
     /// `rate` = satuan time base encoder per detik (fps untuk video, sample rate untuk audio).
     fn store(&mut self, track: Track, rate: i64, packet: Packet) -> Result<()> {
-        if let Some(replay) = &mut self.replay {
+        // Replay dan siaran hanya memakai video dan track campuran, bukan track per sumber.
+        let own = matches!(track, Track::Source(_));
+        if let Some(replay) = self.replay.as_mut().filter(|_| !own) {
             replay.push(Entry {
                 video: matches!(track, Track::Video),
                 key: packet.is_key(),
@@ -59,8 +61,12 @@ pub struct Writer {
     video: VideoEncoder,
     /// Encoder CBR terpisah untuk siaran (hanya kalau siaran aktif).
     broadcast: Option<VideoEncoder>,
+    /// Track campuran semua sumber.
     audio: AudioEncoder,
+    /// Satu encoder per sumber audio, untuk track terpisah di file.
+    tracks: Vec<AudioEncoder>,
     mixer: Mixer,
+    volumes: Vec<Volume>,
     sink: Sink,
     fps: i64,
 }
@@ -71,7 +77,10 @@ impl Writer {
         let address = settings.stream_address()?;
         let video = VideoEncoder::new(frame, settings, Rate::Quality(settings.quality))?;
         let audio = AudioEncoder::new()?;
-        let file = path.map(|path| Muxer::file(path, &Header::new(&video, &audio)?)).transpose()?;
+        let tracks = settings.audio.iter().map(|_| AudioEncoder::new()).collect::<Result<Vec<_>>>()?;
+        // File: video, track campuran, lalu satu track per sumber.
+        let all: Vec<&AudioEncoder> = std::iter::once(&audio).chain(&tracks).collect();
+        let file = path.map(|path| Muxer::file(path, &Header::new(&video, &all)?)).transpose()?;
         let replay = (settings.replay > 0).then(|| Replay::new(settings.replay));
 
         let (broadcast, stream) = match address {
@@ -79,16 +88,19 @@ impl Writer {
                 // Siaran selalu H.264: FLV/RTMP belum umum menerima HEVC.
                 let live = Settings { hevc: false, ..settings.clone() };
                 let encoder = VideoEncoder::new(frame, &live, Rate::Constant(settings.stream_kbps))?;
-                let stream = Stream::start(address, Header::new(&encoder, &audio)?);
+                let stream = Stream::start(address, Header::new(&encoder, &[&audio])?);
                 (Some(encoder), Some(stream))
             }
             None => (None, None),
         };
+        let volumes: Vec<Volume> = settings.audio.iter().map(|config| config.volume).collect();
         Ok(Self {
             video,
             broadcast,
             audio,
-            mixer: Mixer::new(&settings.audio.iter().map(|config| config.volume).collect::<Vec<_>>()),
+            tracks,
+            mixer: Mixer::new(&volumes),
+            volumes,
             sink: Sink { file, replay, stream },
             fps: settings.fps as i64,
         })
@@ -104,11 +116,17 @@ impl Writer {
 
     pub fn audio(&mut self, source: usize, samples: &[f32]) -> Result<()> {
         let mixed = self.mixer.push(source, samples);
-        self.audio.encode(&mixed, |packet| self.sink.store(Track::Audio, AUDIO_RATE, packet))
+        self.audio.encode(&mixed, |packet| self.sink.store(Track::Audio, AUDIO_RATE, packet))?;
+        // Track sumber ini sendiri: volumenya ikut berlaku, tetapi tidak dicampur sumber lain.
+        let gain = self.volumes[source].factor();
+        let own: Vec<f32> = samples.iter().map(|sample| (sample * gain).clamp(-1.0, 1.0)).collect();
+        self.tracks[source]
+            .encode(&own, |packet| self.sink.store(Track::Source(source), AUDIO_RATE, packet))
     }
 
     pub fn set_volume(&mut self, source: usize, volume: Volume) {
         self.mixer.set_volume(source, volume);
+        self.volumes[source] = volume;
     }
 
     /// Meneruskan kabar siaran (tersambung atau gagal) ke UI.
@@ -119,12 +137,13 @@ impl Writer {
     }
 
     /// Menulis isi replay buffer ke MKV baru; waktu digeser agar klip mulai dari nol.
+    /// Replay hanya berisi video dan track campuran.
     pub fn save_replay(&self, path: &Path) -> Result<()> {
         let replay = self.sink.replay.as_ref().ok_or("replay buffer is off")?;
         let first = replay.clip().next().ok_or("replay buffer is empty")?;
         let video_start = first.item.pts().unwrap_or(0);
         let audio_start = video_start * AUDIO_RATE / self.fps;
-        let mut file = Muxer::file(path, &Header::new(&self.video, &self.audio)?)?;
+        let mut file = Muxer::file(path, &Header::new(&self.video, &[&self.audio])?)?;
         for entry in replay.clip() {
             let (track, start, floor) = if entry.video {
                 (Track::Video, video_start, i64::MIN)
@@ -148,6 +167,9 @@ impl Writer {
             encoder.finish(|packet| self.sink.send_video(packet))?;
         }
         self.audio.finish(|packet| self.sink.store(Track::Audio, AUDIO_RATE, packet))?;
+        for (source, track) in self.tracks.iter_mut().enumerate() {
+            track.finish(|packet| self.sink.store(Track::Source(source), AUDIO_RATE, packet))?;
+        }
         let saved = match self.sink.file.take() {
             Some(file) => file.finish(),
             None => Ok(()),
