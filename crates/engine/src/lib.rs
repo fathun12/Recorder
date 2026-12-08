@@ -1,6 +1,10 @@
 mod audio;
+mod controller;
 mod video;
+mod writer;
 
-pub use recorder_media::Result;
-pub use recorder_core::mixer::Volume;
-pub use video::record;
+pub use controller::start;
+pub use recorder_core::{
+    command::{Command, Event},
+    mixer::Volume,
+};

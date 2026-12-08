@@ -6,6 +6,12 @@ pub struct Volume {
     pub muted: bool,
 }
 
+impl Volume {
+    pub fn factor(&self) -> f32 {
+        if self.muted { 0.0 } else { self.gain }
+    }
+}
+
 impl Default for Volume {
     fn default() -> Self {
         Self { gain: 1.0, muted: false }
@@ -23,6 +29,10 @@ impl Mixer {
         Self { volumes, queues: Default::default() }
     }
 
+    pub fn set_volume(&mut self, source: usize, volume: Volume) {
+        self.volumes[source] = volume;
+    }
+
     /// Mengembalikan bagian yang sudah tersedia dari kedua sumber.
     pub fn push(&mut self, source: usize, samples: &[f32]) -> Vec<f32> {
         self.queues[source].extend(samples);
@@ -37,7 +47,7 @@ impl Mixer {
     fn mix(&mut self, count: usize) -> Vec<f32> {
         let mut out = vec![0.0f32; count];
         for (queue, volume) in self.queues.iter_mut().zip(self.volumes) {
-            let gain = if volume.muted { 0.0 } else { volume.gain };
+            let gain = volume.factor();
             let take = count.min(queue.len());
             for (total, sample) in out.iter_mut().zip(queue.drain(..take)) {
                 *total += sample * gain;

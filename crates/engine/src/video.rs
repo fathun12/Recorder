@@ -1,71 +1,101 @@
 use std::{
+    fs,
     path::Path,
+    sync::{
+        Arc,
+        atomic::{AtomicI64, Ordering},
+        mpsc::{Receiver, TryRecvError},
+    },
     thread,
     time::{Duration, Instant},
 };
 
 use recorder_core::{
     clock::SAMPLE_RATE,
-    mixer::{Mixer, Volume},
+    command::{Command, Event},
+    mixer::Volume,
 };
-use recorder_media::{
-    Result,
-    audio::now_100ns,
-    capture::ScreenCapture,
-    encode::{AudioEncoder, VideoEncoder},
-    output::{FileWriter, Track, remux},
-};
+use recorder_media::{Result, audio::now_100ns, capture::ScreenCapture, output::remux};
 
-use crate::audio;
+use crate::{audio, writer::Writer};
 
 const FPS: i64 = 60;
+/// Kabar ke UI 10 kali per detik.
+const REPORT: i64 = FPS / 10;
 
-/// Merekam layar, audio desktop, dan mic ke MKV lalu remux ke MP4.
-pub fn record(path: &Path, seconds: i64, volumes: [Volume; 2]) -> Result<()> {
+/// Merekam sampai diperintah berhenti. Mengembalikan jumlah frame yang terlewat.
+pub fn record(
+    path: &Path,
+    volumes: &mut [Volume; 2],
+    commands: &Receiver<Command>,
+    emit: &impl Fn(Event),
+) -> Result<i64> {
     let missing = recorder_media::missing_encoders()?;
     if !missing.is_empty() {
         return Err(format!("Encoder tidak ada: {missing:?}").into());
     }
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
 
     let capture = ScreenCapture::start()?;
-    let mut video = VideoEncoder::new(&capture.frame, FPS as i32)?;
-    let mut sound = AudioEncoder::new()?;
-    let mut mixer = Mixer::new(volumes);
     let mkv = path.with_extension("mkv");
-    let mut writer = FileWriter::new(&mkv, &video, &sound)?;
+    let mut writer = Writer::new(&mkv, &capture.frame, FPS as i32, *volumes)?;
 
     // Dua jam diambil bersamaan agar video dan audio berawal di titik yang sama.
     let start = Instant::now();
-    let (chunks, audio_threads) = audio::spawn(now_100ns()?, seconds * SAMPLE_RATE as i64);
-    let (mut pts, mut encoded) = (0, 0);
-    while pts < seconds * FPS {
+    let end = Arc::new(AtomicI64::new(i64::MAX));
+    let (chunks, audio_threads) = audio::spawn(now_100ns()?, end.clone());
+    emit(Event::Started);
+
+    let (mut pts, mut encoded, mut report) = (0, 0, 0);
+    let mut levels = [0.0f32; 2];
+    let mut running = true;
+    while running {
         let due = start + Duration::from_secs_f64(pts as f64 / FPS as f64);
         thread::sleep(due.saturating_duration_since(Instant::now()));
-        video.encode(pts, |packet| writer.write(Track::Video, packet))?;
-        for (source, chunk) in chunks.try_iter() {
-            let mixed = mixer.push(source, &chunk);
-            sound.encode(&mixed, |packet| writer.write(Track::Audio, packet))?;
+        loop {
+            match commands.try_recv() {
+                Ok(Command::SetVolume(source, volume)) => {
+                    volumes[source] = volume;
+                    writer.set_volume(source, volume);
+                }
+                Ok(Command::Start(_)) => {}
+                Ok(Command::Stop) | Err(TryRecvError::Disconnected) => {
+                    running = false;
+                    break;
+                }
+                Err(TryRecvError::Empty) => break,
+            }
         }
+
+        writer.video(pts)?;
         encoded += 1;
+        for (source, chunk) in chunks.try_iter() {
+            let peak = chunk.iter().fold(0.0f32, |max, sample| max.max(sample.abs()));
+            levels[source] = levels[source].max(peak * volumes[source].factor());
+            writer.audio(source, &chunk)?;
+        }
         // Slot yang terlewat dilompati agar durasi tetap sesuai waktu nyata.
         pts = (pts + 1).max((start.elapsed().as_secs_f64() * FPS as f64) as i64);
+        if pts >= report {
+            emit(Event::Progress { seconds: pts / FPS, levels: std::mem::take(&mut levels) });
+            report = pts + REPORT;
+        }
     }
 
-    // Sisa audio ditunggu sampai kedua thread menutup channel.
+    // Audio dipotong tepat di akhir video, sisanya ditunggu sampai channel tertutup.
+    end.store(pts * SAMPLE_RATE as i64 / FPS, Ordering::Relaxed);
     for (source, chunk) in chunks.iter() {
-        let mixed = mixer.push(source, &chunk);
-        sound.encode(&mixed, |packet| writer.write(Track::Audio, packet))?;
+        writer.audio(source, &chunk)?;
     }
-    sound.encode(&mixer.flush(), |packet| writer.write(Track::Audio, packet))?;
     for thread in audio_threads {
         thread.join().map_err(|_| "thread audio berhenti paksa")??;
     }
 
-    video.finish(|packet| writer.write(Track::Video, packet))?;
-    sound.finish(|packet| writer.write(Track::Audio, packet))?;
     writer.finish()?;
     capture.stop()?;
-    remux(&mkv, &path.with_extension("mp4"))?;
-    println!("Frame: {encoded}, drop: {}", seconds * FPS - encoded);
-    Ok(())
+    remux(&mkv, path)?;
+    fs::remove_file(&mkv)?;
+    Ok(pts - encoded)
 }

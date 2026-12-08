@@ -16,6 +16,10 @@ impl AudioTimeline {
         Self { written: 0, limit }
     }
 
+    pub fn set_limit(&mut self, limit: i64) {
+        self.limit = limit.max(self.written);
+    }
+
     pub fn written(&self) -> i64 {
         self.written
     }

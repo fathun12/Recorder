@@ -1,0 +1,78 @@
+import { Button, Slider, CheckBox, VerticalBox, AboutSlint } from "std-widgets.slint";
+
+component AudioRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <float> level;
+    in-out property <float> volume: 1;
+    in-out property <bool> muted;
+    callback edited();
+    spacing: 8px;
+
+    Text { text: root.name; width: 60px; vertical-alignment: center; }
+    VerticalLayout {
+        spacing: 4px;
+        Slider {
+            minimum: 0;
+            maximum: 2;
+            value <=> root.volume;
+            changed => { root.edited(); }
+        }
+        Rectangle {
+            height: 6px;
+            background: #8884;
+            Rectangle {
+                x: 0;
+                width: parent.width * root.level;
+                background: #3c3;
+            }
+        }
+    }
+    CheckBox {
+        text: "Mute";
+        checked <=> root.muted;
+        toggled => { root.edited(); }
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Recorder";
+    preferred-width: 440px;
+
+    in property <bool> recording;
+    in property <bool> busy;
+    in property <string> status: "Siap";
+    in property <float> desktop-level;
+    in property <float> mic-level;
+    in-out property <float> desktop-volume: 1;
+    in-out property <float> mic-volume: 1;
+    in-out property <bool> desktop-muted;
+    in-out property <bool> mic-muted;
+    callback toggle();
+    callback volumes-changed();
+
+    VerticalBox {
+        Text { text: root.status; wrap: word-wrap; }
+        AudioRow {
+            name: "Desktop";
+            level: root.desktop-level;
+            volume <=> root.desktop-volume;
+            muted <=> root.desktop-muted;
+            edited => { root.volumes-changed(); }
+        }
+        AudioRow {
+            name: "Mic";
+            level: root.mic-level;
+            volume <=> root.mic-volume;
+            muted <=> root.mic-muted;
+            edited => { root.volumes-changed(); }
+        }
+        Button {
+            text: root.recording ? "Stop" : "Rekam";
+            primary: true;
+            enabled: !root.busy;
+            clicked => { root.toggle(); }
+        }
+        // Atribusi wajib lisensi Royalty-free Slint.
+        AboutSlint { }
+    }
+}
